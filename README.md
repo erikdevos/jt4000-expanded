@@ -57,6 +57,7 @@ from Music Tribe's update server the way SynthTribe does.
 | Name | What it is |
 |---|---|
 | `acid` | A 303-style bassline machine with accent and slide |
+| `cinema` | An eight-voice polysynth with a 16-step sequencer and cinematic envelopes |
 | `groove` | A six-track groovebox: drums, bass, lead and a voice |
 | `drone` | An additive drone: the 16 keys are 16 partials |
 | `choir` | A pad made from frozen speech, up to four voices |
@@ -98,6 +99,7 @@ screenshot and R to record a video.
 | ![drone](docs/shots/drone.png) `drone` | ![choir](docs/shots/choir.png) `choir` |
 | ![speak](docs/shots/speak.png) `speak` | ![soundbox](docs/shots/soundbox.png) `soundbox` |
 | ![simon](docs/shots/simon.png) `simon` | ![demo](docs/shots/demo.png) `demo` |
+| ![cinema](docs/shots/cinema.png) `cinema` | |
 
 The window runs the firmware's real code on simulated hardware: the analog filter is a digital
 approximation and there is no USB. `just sim <name>` runs the actual ARM binary, slowly and
