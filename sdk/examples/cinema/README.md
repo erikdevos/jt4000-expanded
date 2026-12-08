@@ -1,48 +1,133 @@
-# cinema: an eight-voice polysynth and step sequencer
+# cinema: a polyphonic performance synth with 32 filmic presets
 
-`cinema` pairs a 16-step note sequencer with an eight-voice synth. Each voice layers two
-slightly detuned sawtooths with a quiet triangle sub, then passes through a velocity-aware
-resonant low-pass filter. The default LEAD envelope blooms slowly; PAD has a slower attack
-and longer release. A slow filter LFO and dark, damped reverb add movement without stereo
-effects; the instrument's output is mono.
-
-Build and run it in the desktop window:
+`cinema` is played like a piano. Eight voices, each two oscillators and a triangle sub,
+pass through a velocity-aware resonant low-pass filter and a dark, damped reverb. SELECT steps
+through 32 presets. Every button has two layers: a tap switches something, and holding the
+button while turning SELECT sets how much. The output is mono.
 
 ```sh
-just host cinema
-```
-
-Build and flash it to the JT-4000:
-
-```sh
-just flash cinema
+just host cinema      # in the desktop window, with sound
+just flash cinema     # on the synth
 ```
 
 ## Controls
 
+| Control | Tap | Hold and turn SELECT |
+|---|---|---|
+| SELECT turn | Previous or next preset, 1 to 32, wrapping | |
+| SELECT press | Tweaks back to the preset | See below |
+| OSC | Saw, square or triangle | Detune: how wide the ensemble is |
+| LFO | Motion on or off (vibrato and a slow filter breath) | Motion amount |
+| FILTER | Filter envelope on or off | How far the filter opens |
+| AMP | Envelope PAD, LEAD, PLUCK, SWELL, HIT, ORGAN, STAB or BOW | Envelope time: attack and release, 0.25 to 4 times |
+| ARP | Latch on or off | Reverb amount and length |
+| SETTINGS | PLAY or SEQ page | Octave, -2 to +2 |
+| SETTINGS + touch key | Preset 1 to 16 of the current bank (1 to 16 or 17 to 32) | |
+| Touch keys | Play 16 notes from B2 | |
+| Cutoff and resonance | The analog filter and the voice filters | |
+
+The display shows the preset number, its family, the octave and `LT` (latch) or `SQ`
+(sequencer running). A `*` after the number marks a preset with tweaks. While you turn, it shows
+the value. The lights of LFO and FILTER show that the function is on, ARP lights while latch is
+on, and a button lights while it is held.
+
+Holding SELECT shows what letting go does:
+
+| Held | Does |
+|---|---|
+| Under 1 s | Back to the preset, as saved or else as it came |
+| 1 to 3 s | Save the tweaks for this preset; they survive power-off |
+| Over 3 s | Forget the saved tweaks, back to the factory sound |
+
+**Latch** keeps notes sounding after you let go of the keys. The next touch, after all keys
+were up, releases them and plays the new notes.
+
+## What the presets copy
+
+The Pro 800 is a copy of the Sequential Prophet-600. The traits that carry over, and where
+each lives in the code:
+
+- **Two oscillators a voice.** Oscillator A and B are detuned against each other (the OSC hold),
+  and B can sit a fifth or an octave above A (`interval`). A fifth or an octave on top is what
+  opens a pad.
+- **A fat sound before any filtering.** Both oscillators are saws in most presets, with a sub.
+- **A resonant low-pass filter with its own envelope.** The filter envelope either follows the
+  amplitude (pads, brass swells) or decays by itself (`fdec`): that is the percussive bass,
+  pizzicato and stab.
+- **Poly-mod.** The filter envelope also bends the pitch of oscillator A (`pmod`): zaps that fall,
+  brass that scoops up to the note, the beating of a bell.
+- **Percussive, snappy envelopes next to slow pads.** Eight envelope shapes.
+
+Left out: oscillator sync, pulse-width modulation and a noise source, which the Prophet-600
+did not have either.
+
+## Presets
+
+Bank 1 (SETTINGS + key 1 to 16) is orchestral, bank 2 is keys, bass, leads and effects.
+
+| # | Name | Family | Character |
+|---|---|---|---|
+| 1 | WARM PAD | PAD | The neutral one: squares, a sub, slow bloom, calm motion |
+| 2 | DAWN | PAD | Saws, bright and nearly steady, opens slowly |
+| 3 | DUSK | PAD | Dark squares on a heavy sub, still, a hint of poly-mod |
+| 4 | TAPE PAD | PAD | Lo-fi: dark squares, a lot of motion, a slow poly-mod drift |
+| 5 | FIFTHS | PAD | Oscillator B a fifth up, no sub: open and hollow |
+| 6 | NEBULA | PAD | Triangles, swell, slow breathing, no sub, reverb kept clear |
+| 7 | STRINGS | STR | Wide detuned saws, soft vibrato |
+| 8 | MELLOFLT | STR | Mellotron-style flute: triangles, bowed, no sub, big reverb |
+| 9 | CELLOS | STR | Low, heavy sub, very steady |
+| 10 | VIOLINS | STR | Bright, no sub, lots of vibrato |
+| 11 | PIZZ | STR | Plucked squares, the filter decays by itself |
+| 12 | BRASS | BRS | Fast attack, the filter opens wide with the note |
+| 13 | FANFARE | BRS | A blast that settles, with a pitch scoop |
+| 14 | SWELLBRS | BRS | A slow brass swell |
+| 15 | STABS | BRS | Short chords with a falling filter |
+| 16 | HORNS | BRS | Squares with a fifth on top: round and hollow |
+| 17 | GLASS | KEY | Bright triangles that decay, a faint pitch drift |
+| 18 | BELL | KEY | A fifth apart, a pitch that settles: it beats like a bell |
+| 19 | JUNOKEYS | KEY | 80s chord keys: squares, a long soft pluck, light poly-mod |
+| 20 | MARIMBA | KEY | An octave up, very short |
+| 21 | SUB BASS | BAS | Deep and steady |
+| 22 | PLK BASS | BAS | The percussive Prophet bass |
+| 23 | OCTBASS | BAS | Bass with an octave on top |
+| 24 | REESE | BAS | Two wide saws and slow motion |
+| 25 | SAWLEAD | LED | A saw lead with vibrato |
+| 26 | SQRLEAD | LED | A square lead |
+| 27 | SOLO 5TH | LED | Lead with a fifth on top |
+| 28 | DRONE | FX | Dark, deep sub, long release, reverb held back |
+| 29 | RISER | FX | A held key opens slowly over several seconds |
+| 30 | IMPACT | FX | A low square with a hard start and a long tail |
+| 31 | ZAP | FX | A pitch that falls fast: poly-mod |
+| 32 | SHIMMER | FX | Triangles an octave apart, slow swell, large reverb |
+
+These were written from the traits above and not heard on the synth: judge them by ear. Change
+them in `PRESET[]` at the top of `main.c`; each row lists wave, detune, sub, envelope, time,
+filter envelope amount, filter decay, poly-mod, interval, motion and reverb.
+
+## Sequencer
+
+SETTINGS (tap) switches to the SEQ page. It is empty and stopped at power-on.
+
 | Control | Does |
 |---|---|
-| OSC | Cycle saw, square and triangle |
-| LFO | Toggle delayed-onset vibrato |
-| FILTER | Toggle the filter envelope |
-| AMP | Cycle PAD, LEAD and PLUCK envelopes |
-| ARP | Toggle root-follow: the sequence transposes to the last touch key played |
-| SETTINGS | Switch between PLAY and EDIT |
-| Touch keys in PLAY | Play up to eight live notes |
-| Touch keys in EDIT | Select one of the 16 sequence steps |
-| SELECT turn in PLAY | Set tempo from 60 to 180 BPM |
-| SELECT turn in EDIT | Change the selected step by semitones |
-| SELECT press in PLAY | Start or stop the sequence |
-| SELECT press in EDIT | Toggle the selected step between a note and a rest |
-| Cutoff and resonance knobs | Shape the analog filter and voice filters after moving the knobs |
-| USB MIDI velocity | Lower velocity darkens the filter and reduces level |
-| USB MIDI CC 1 | Open the filter and increase vibrato with the mod wheel |
-| USB MIDI aftertouch | Open the filter and add vibrato with channel or poly pressure |
+| Touch keys | Select one of 16 steps |
+| SELECT turn | Pitch of the step, -12 to +24 semitones from C4; a rest becomes C4 |
+| SELECT press | Step on or off |
+| ARP tap | Run or stop |
+| ARP hold and turn | Tempo, 60 to 180 BPM |
 
-The sequence continues while editing. A step stores a pitch relative to C4; the default
-pattern leaves several rests. Turning SELECT on a rest creates a C4 step; further turns
-change its pitch. SELECT toggles that step back to a rest. SETTINGS returns to PLAY.
-The filter tracks keyboard pitch, and each voice has slightly different tuning, cutoff and
-envelope timing. Reusing an already-held voice glides gently to its new note. Touch-key
-notes use a fixed velocity; MIDI input carries velocity and supports mod wheel and
-aftertouch. Pattern edits reset at power-off.
+The sequence plays with the current preset and goes out as USB MIDI notes. OSC, LFO, FILTER
+and AMP keep their sound functions on this page. Patterns are not stored.
+
+## MIDI
+
+USB MIDI in: notes with velocity (lower velocity darkens the filter and lowers the level),
+program change 0 to 31 selects a preset, CC 1 opens the filter and adds vibrato, channel and
+poly aftertouch do the same. Notes played on the touch keys go out as USB MIDI.
+
+## Limits
+
+The audio interrupt uses about half of its time with eight voices held. Eight notes at once
+reach 0.85 to 0.92 of full scale; three notes 0.5 to 0.7. Saved tweaks are read from the
+EEPROM the first time a preset is chosen, about 7 ms. Keys held while the synth switches on are
+ignored until released. A voice that is stolen glides to its new pitch.
