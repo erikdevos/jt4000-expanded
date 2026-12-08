@@ -103,7 +103,7 @@ Bank 1 (SETTINGS + key 1 to 16) is orchestral, bank 2 is keys, bass, leads and e
 
 These were written from the traits above and not heard on the synth: judge them by ear. Change
 them in `PRESET[]` at the top of `main.c`; each row lists wave, detune, sub, envelope, time,
-filter envelope amount, filter decay, poly-mod, interval, motion, reverb and drive.
+filter envelope amount, filter decay, poly-mod, interval, motion, reverb, drive, destroy, delay, delay time and delay feedback.
 
 ## Menu
 
@@ -112,10 +112,16 @@ Hold SETTINGS for about 0.6 s without turning SELECT or touching a key: the SETT
 | Item | Range | Does |
 |---|---|---|
 | DRIVE | 0 to 100 | Overdrive on every voice, before its filter: more harmonics and a lopsided clip for even ones. 0 is clean. 35 to 60 is raw on a bass or lead. |
+| DESTROY | 0 to 100 | Wrecked: gain into a fold-back and then a hard clip, on every voice before its filter. It aliases on purpose. 0 is off. |
+| DELAY | 0 to 100 | Echo level. 0 is off. |
+| DLY TIME | 0 to 100 | Echo time, 60 ms to 250 ms. |
+| DLY FEED | 0 to 100 | Echo feedback, from one repeat to a long trail. The repeats go through a soft clip, so they saturate instead of running away. |
 
-DRIVE belongs to the preset: each preset has its own default (bass, leads, IMPACT and TAPE PAD have some), a change shows the `*` on the play page, and SELECT held 1 to 3 s saves it with the other tweaks. Saved tweaks from an earlier version of the firmware are ignored, because the storage format changed (`CN03`).
+SELECT press cycles DRIVE, DESTROY, DELAY, DLY TIME, DLY FEED. The echo runs at 16 kHz like the reverb, so the repeats are duller than the dry sound, and the reverb hears them. Changing DLY TIME while the echo rings makes the repeats glide in pitch and can click.
 
-Drive is checked in the simulator only: at 100 on eight voices the peak is 0.80 and the audio interrupt stays at 53 %. A lopsided clip shifts the average level a little; whether that is audible on the synth is not known.
+The menu items belong to the preset: each preset has its own defaults (drive on the bass, leads, IMPACT and TAPE PAD; echo on the leads, GLASS, BELL, MARIMBA, JUNOKEYS, PIZZ, ZAP, SHIMMER and TAPE PAD; DESTROY is off everywhere), a change shows the `*` on the play page, and SELECT held 1 to 3 s saves it with the other tweaks. Saved tweaks from an earlier version of the firmware are ignored, because the storage format changed (`CN04`).
+
+These are checked in the simulator only. Eight voices with DESTROY at 100 peak at 0.88 and the audio interrupt peaks at 59 %; the echo repeats were measured at the expected spacing. The echo line uses 8 KiB of RAM. A lopsided clip shifts the average level a little; whether that is audible on the synth is not known.
 
 ## Sequencer
 
