@@ -111,8 +111,8 @@ Hold SETTINGS for about 0.6 s without turning SELECT or touching a key: the SETT
 
 | Item | Range | Does |
 |---|---|---|
-| DRIVE | 0 to 100 | Overdrive on every voice, before its filter: more harmonics and a lopsided clip for even ones. 0 is clean. 35 to 60 is raw on a bass or lead. |
-| DESTROY | 0 to 100 | Wrecked: gain into a fold-back and then a hard clip, on every voice before its filter. It aliases on purpose. 0 is off. |
+| DRIVE | 0 to 100 | Overdrive on every voice, after its filter: a soft clip with more gain as you turn up, lopsided so it adds even harmonics. 0 is clean. |
+| DESTROY | 0 to 100 | A wavefolder followed by a hard clip, on every voice after its filter. Lots of gain makes many folds and harmonics that are not harmonic, and it aliases on purpose. 0 is off. |
 | DELAY | 0 to 100 | Echo level. 0 is off. |
 | DLY TIME | 0 to 100 | Echo time, 60 ms to 250 ms. |
 | DLY FEED | 0 to 100 | Echo feedback, from one repeat to a long trail. The repeats go through a soft clip, so they saturate instead of running away. |
@@ -121,7 +121,7 @@ SELECT press cycles DRIVE, DESTROY, DELAY, DLY TIME, DLY FEED. The echo runs at 
 
 The menu items belong to the preset: each preset has its own defaults (drive on the bass, leads, IMPACT and TAPE PAD; echo on the leads, GLASS, BELL, MARIMBA, JUNOKEYS, PIZZ, ZAP, SHIMMER and TAPE PAD; DESTROY is off everywhere), a change shows the `*` on the play page, and SELECT held 1 to 3 s saves it with the other tweaks. Saved tweaks from an earlier version of the firmware are ignored, because the storage format changed (`CN04`).
 
-These are checked in the simulator only. Eight voices with DESTROY at 100 peak at 0.88 and the audio interrupt peaks at 59 %; the echo repeats were measured at the expected spacing. The echo line uses 8 KiB of RAM. A lopsided clip shifts the average level a little; whether that is audible on the synth is not known.
+These are checked in the simulator only, and not heard on the synth. DRIVE and DESTROY were first placed before the voice filter, where the cutoff removed the new harmonics and the user heard almost no difference; they now sit after it. In the simulator the share of energy above 3 kHz on a held chord rises from 0.10 to 0.23 with either one at 50. At that setting the two measured identical (the same bytes in the WAV) and the cause is not found, so whether DRIVE and DESTROY sound different from each other is open. The echo repeats were measured at the expected spacing, the echo line uses 8 KiB of RAM and the audio interrupt peaked at 59 % with eight voices before the last change to the effects.
 
 ## Sequencer
 

@@ -51,8 +51,8 @@ typedef struct {
     uint8_t interval;               /* oscillator B in semitones above A, plus 12: 12 unison, 19 a fifth, 24 an octave */
     uint8_t motion_on, motion;      /* vibrato and the slow filter breath */
     uint8_t rev;                    /* reverb amount and length */
-    uint8_t drive;                  /* overdrive on every voice before its filter, 0 clean to 100 raw */
-    uint8_t destroy;                /* hard clipping and wavefolding after the drive, 0 off to 100 wrecked */
+    uint8_t drive;                  /* overdrive on every voice after its filter, 0 clean to 100 raw */
+    uint8_t destroy;                /* fold-back and hard clipping on every voice after its filter, 0 off to 100 wrecked */
     uint8_t delay;                  /* echo level, 0 off */
     uint8_t dtime;                  /* echo time, 60 ms to 250 ms */
     uint8_t dfeed;                  /* echo feedback, 0 one repeat to 100 long */
@@ -322,15 +322,14 @@ static void render(int16_t *out, int n) {
     float decay_rate = patch.fdec ? 1.4427f / (0.04f * jt_exp2((float)patch.fdec * 0.07f)) : 0.0f;
     float poly_mod = ((float)patch.pmod - 50.0f) * 0.16f;       /* semitones at the start */
     float interval = (float)((int)patch.interval - 12);
-    /* Overdrive: push the voice into the clipper harder, then bring the level back. It sits
-     * before the voice filter, so the cutoff tames the buzz like on an analog synth. */
-    float drive_in = 1.0f + (float)patch.drive * 0.15f;
+    /* Overdrive: push the voice into the clipper harder, then bring the level back. */
+    float drive_in = 1.0f + (float)patch.drive * 0.1f;
     float drive_bias = (float)patch.drive * 0.002f;     /* lopsided clipping adds even harmonics */
     float drive_dc = jt_softclip(drive_bias);
-    float drive_out = 1.0f / (1.0f + (float)patch.drive * 0.004f);
-    /* Destroy: gain into a fold and then a hard clip, aliasing and all. */
-    float destroy_in = 1.0f + (float)patch.destroy * 0.45f;
-    float destroy_out = 1.0f / (1.0f + (float)patch.destroy * 0.003f);
+    float drive_out = 1.0f;
+    /* Destroy: gain into a wavefold and then a hard clip, aliasing and all. */
+    float destroy_in = 1.0f + (float)patch.destroy * 0.12f;
+    float destroy_out = 1.0f;
     float delay_mix = (float)patch.delay * 0.006f;
     float delay_feed = (float)patch.dfeed * 0.0078f;
     uint32_t delay_samples = 960u + (uint32_t)patch.dtime * 30u;
@@ -407,17 +406,30 @@ static void render(int16_t *out, int n) {
             float a = jt_osc_next(&voice->osc[0]);
             float b = jt_osc_next(&voice->osc[1]);
             float sub = jt_osc_next(&voice->osc[2]);
-            float wave = (jt_softclip(((a + b) * 0.62f + sub * sub_gain) * drive_in + drive_bias) - drive_dc) * drive_out;
+            float wave = jt_softclip((a + b) * 0.62f + sub * sub_gain);
             float level = 0.16f + 0.84f * voice->velocity * voice->velocity;
-            if (patch.destroy) {
-                wave *= destroy_in;
-                if (wave > 1.0f) wave = 2.0f - wave;            /* fold back once... */
-                else if (wave < -1.0f) wave = -2.0f - wave;
-                if (wave > 1.0f) wave = 1.0f;                   /* ...and clip what is left */
-                else if (wave < -1.0f) wave = -1.0f;
-                wave *= destroy_out;
+            float filtered = jt_svf_next(&voice->filter, wave);
+            /* Drive and destroy come after the voice filter. Before it, the cutoff took the new
+             * harmonics away again and the effect was barely audible. The knob's analog filter
+             * still follows, so the cutoff knob tames the buzz. */
+            if (patch.drive || patch.destroy) {
+                float x = filtered * 2.0f;
+                if (patch.drive)
+                    x = (jt_softclip(x * drive_in + drive_bias) - drive_dc) * drive_out;
+                if (patch.destroy) {
+                    /* A wavefolder: a triangle of period 4 that folds the signal back each
+                     * time it passes +-1, so a lot of gain makes many folds and harmonics
+                     * that are not harmonic. A hard clip on top makes it squarer. */
+                    float t = x * destroy_in * 0.25f + 64.25f;
+                    float f = t - (float)(int)t;
+                    x = (f < 0.5f ? f * 4.0f - 1.0f : 3.0f - f * 4.0f) * 1.6f;
+                    if (x > 1.0f) x = 1.0f;
+                    else if (x < -1.0f) x = -1.0f;
+                    x *= destroy_out;
+                }
+                filtered = x * 0.8f;
             }
-            mix += jt_svf_next(&voice->filter, wave) * env * level;
+            mix += filtered * env * level;
         }
 
         float dry = mix * 0.24f;
