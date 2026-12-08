@@ -13,6 +13,7 @@
  *   AMP              tap: PAD LEAD PLUCK SWELL HIT.  hold + turn: envelope time
  *   ARP              tap: latch (PLAY) or run/stop (SEQ).  hold + turn: reverb (PLAY) or tempo (SEQ)
  *   SETTINGS         tap: PLAY / SEQ page.           hold + turn: octave.  hold + key: preset in this bank of 16
+ *                    hold 0.6 s alone: the menu (DRIVE). Tap closes it. In it, SELECT turn sets the value, SELECT press the next item
  *   cutoff/resonance the analog filter, and the voice filters
  *   USB MIDI         notes, velocity, program change (preset), CC1 mod wheel, aftertouch
  *
@@ -28,8 +29,8 @@
 #define REST_STEP (-128)
 #define PRESETS 32              /* two banks of 16: SETTINGS + a key picks within the bank */
 #define BANK 16
-#define SAVE_TAG JT_TAG('C', 'N', '0', '2')
-#define SAVE_STRIDE 32          /* bytes of EEPROM per preset: 13 of patch + 8 of record header */
+#define SAVE_TAG JT_TAG('C', 'N', '0', '3')
+#define SAVE_STRIDE 32          /* bytes of EEPROM per preset: 14 of patch + 8 of record header */
 
 enum { WAVE_SAW, WAVE_SQUARE, WAVE_TRIANGLE, WAVES };
 enum { ENV_PAD, ENV_LEAD, ENV_PLUCK, ENV_SWELL, ENV_HIT, ENV_ORGAN, ENV_STAB, ENV_BOW, ENVS };
@@ -50,6 +51,7 @@ typedef struct {
     uint8_t interval;               /* oscillator B in semitones above A, plus 12: 12 unison, 19 a fifth, 24 an octave */
     uint8_t motion_on, motion;      /* vibrato and the slow filter breath */
     uint8_t rev;                    /* reverb amount and length */
+    uint8_t drive;                  /* overdrive on every voice before its filter, 0 clean to 100 raw */
 } patch_t;
 
 typedef struct {
@@ -61,45 +63,45 @@ typedef struct {
 /* Families, in order: PAD 1-6, STR 7-11, BRS 12-16, KEY 17-20, BAS 21-24, LED 25-27, FX 28-32.
  * Written from what defines the Pro 800 and without hearing them on the synth: judge by ear. */
 static const preset_t PRESET[PRESETS] = {
-    /* name        wave           det sub env        time fe  fa  fd  pm  int mo  mm  rev  bright */
-    {"WARM PAD", {WAVE_SQUARE,    50, 45, ENV_PAD,   50, 1, 40,  0, 50, 12, 1, 30, 60}, 0},
-    {"DAWN",     {WAVE_SAW,       60, 15, ENV_SWELL, 55, 1, 60,  0, 50, 12, 1, 20, 60}, 6},
-    {"DUSK",     {WAVE_SQUARE,    45, 80, ENV_PAD,   65, 1, 20, 70, 49, 12, 1, 15, 55}, -9},
-    {"TAPE PAD", {WAVE_SQUARE,    35, 30, ENV_PAD,   60, 1, 25, 80, 48, 12, 1, 85, 55}, -6},
-    {"FIFTHS",   {WAVE_SAW,       40,  0, ENV_PAD,   55, 1, 35,  0, 50, 19, 1, 25, 65}, 4},
-    {"NEBULA",   {WAVE_TRIANGLE,  30,  0, ENV_SWELL, 70, 1, 30,  0, 50, 12, 1, 75, 65}, 2},
+    /* name        wave           det sub env        time fe  fa  fd  pm  int mo  mm  rev drv  bright */
+    {"WARM PAD", {WAVE_SQUARE,    50, 45, ENV_PAD,   50, 1, 40,  0, 50, 12, 1, 30, 60, 0}, 0},
+    {"DAWN",     {WAVE_SAW,       60, 15, ENV_SWELL, 55, 1, 60,  0, 50, 12, 1, 20, 60, 0}, 6},
+    {"DUSK",     {WAVE_SQUARE,    45, 80, ENV_PAD,   65, 1, 20, 70, 49, 12, 1, 15, 55, 15}, -9},
+    {"TAPE PAD", {WAVE_SQUARE,    35, 30, ENV_PAD,   60, 1, 25, 80, 48, 12, 1, 85, 55, 25}, -6},
+    {"FIFTHS",   {WAVE_SAW,       40,  0, ENV_PAD,   55, 1, 35,  0, 50, 19, 1, 25, 65, 0}, 4},
+    {"NEBULA",   {WAVE_TRIANGLE,  30,  0, ENV_SWELL, 70, 1, 30,  0, 50, 12, 1, 75, 65, 0}, 2},
 
-    {"STRINGS",  {WAVE_SAW,       70, 20, ENV_LEAD,  55, 1, 30,  0, 50, 12, 1, 60, 50}, 6},
-    {"MELLOFLT", {WAVE_TRIANGLE,  15,  0, ENV_BOW,   45, 1, 20, 75, 51, 12, 1, 70, 75}, 8},
-    {"CELLOS",   {WAVE_SAW,       40, 70, ENV_BOW,   55, 1, 35,  0, 50, 12, 1, 15, 55}, -5},
-    {"VIOLINS",  {WAVE_SAW,       50,  0, ENV_BOW,   45, 1, 30,  0, 50, 12, 1, 75, 55}, 10},
-    {"PIZZ",     {WAVE_SQUARE,    20, 20, ENV_PLUCK, 35, 1, 65, 20, 50, 12, 0, 50, 35}, 2},
+    {"STRINGS",  {WAVE_SAW,       70, 20, ENV_LEAD,  55, 1, 30,  0, 50, 12, 1, 60, 50, 0}, 6},
+    {"MELLOFLT", {WAVE_TRIANGLE,  15,  0, ENV_BOW,   45, 1, 20, 75, 51, 12, 1, 70, 75, 0}, 8},
+    {"CELLOS",   {WAVE_SAW,       40, 70, ENV_BOW,   55, 1, 35,  0, 50, 12, 1, 15, 55, 0}, -5},
+    {"VIOLINS",  {WAVE_SAW,       50,  0, ENV_BOW,   45, 1, 30,  0, 50, 12, 1, 75, 55, 0}, 10},
+    {"PIZZ",     {WAVE_SQUARE,    20, 20, ENV_PLUCK, 35, 1, 65, 20, 50, 12, 0, 50, 35, 10}, 2},
 
-    {"BRASS",    {WAVE_SAW,       25, 40, ENV_LEAD,  40, 1, 85,  0, 50, 12, 1, 15, 35}, -4},
-    {"FANFARE",  {WAVE_SAW,       30, 40, ENV_LEAD,  30, 1, 90, 12, 42, 12, 1, 20, 40}, -2},
-    {"SWELLBRS", {WAVE_SAW,       35, 20, ENV_SWELL, 35, 1, 95,  0, 50, 12, 1, 20, 50}, -2},
-    {"STABS",    {WAVE_SAW,       30, 30, ENV_STAB,  40, 1, 85, 20, 44, 12, 0, 50, 35}, 0},
-    {"HORNS",    {WAVE_SQUARE,    15, 30, ENV_LEAD,  45, 1, 75,  0, 50, 19, 1, 20, 45}, -2},
+    {"BRASS",    {WAVE_SAW,       25, 40, ENV_LEAD,  40, 1, 85,  0, 50, 12, 1, 15, 35, 15}, -4},
+    {"FANFARE",  {WAVE_SAW,       30, 40, ENV_LEAD,  30, 1, 90, 12, 42, 12, 1, 20, 40, 20}, -2},
+    {"SWELLBRS", {WAVE_SAW,       35, 20, ENV_SWELL, 35, 1, 95,  0, 50, 12, 1, 20, 50, 0}, -2},
+    {"STABS",    {WAVE_SAW,       30, 30, ENV_STAB,  40, 1, 85, 20, 44, 12, 0, 50, 35, 25}, 0},
+    {"HORNS",    {WAVE_SQUARE,    15, 30, ENV_LEAD,  45, 1, 75,  0, 50, 19, 1, 20, 45, 10}, -2},
 
-    {"GLASS",    {WAVE_TRIANGLE,  20,  0, ENV_PLUCK, 60, 1, 50, 40, 52, 12, 1, 30, 75}, 12},
-    {"BELL",     {WAVE_TRIANGLE,  10,  0, ENV_PLUCK, 75, 1, 40, 60, 58, 19, 0, 50, 80}, 10},
-    {"JUNOKEYS", {WAVE_SQUARE,    40, 20, ENV_PLUCK, 65, 1, 45, 55, 52, 12, 1, 45, 55}, 3},
-    {"MARIMBA",  {WAVE_TRIANGLE,   5, 60, ENV_PLUCK, 30, 1, 30, 15, 50, 24, 0, 50, 40}, 4},
+    {"GLASS",    {WAVE_TRIANGLE,  20,  0, ENV_PLUCK, 60, 1, 50, 40, 52, 12, 1, 30, 75, 0}, 12},
+    {"BELL",     {WAVE_TRIANGLE,  10,  0, ENV_PLUCK, 75, 1, 40, 60, 58, 19, 0, 50, 80, 0}, 10},
+    {"JUNOKEYS", {WAVE_SQUARE,    40, 20, ENV_PLUCK, 65, 1, 45, 55, 52, 12, 1, 45, 55, 15}, 3},
+    {"MARIMBA",  {WAVE_TRIANGLE,   5, 60, ENV_PLUCK, 30, 1, 30, 15, 50, 24, 0, 50, 40, 0}, 4},
 
-    {"SUB BASS", {WAVE_SAW,       10, 100, ENV_ORGAN, 50, 1, 60, 22, 50, 12, 0, 50, 10}, -12},
-    {"PLK BASS", {WAVE_SAW,       20, 70, ENV_PLUCK, 40, 1, 80, 18, 52, 12, 0, 50, 15}, -6},
-    {"OCTBASS",  {WAVE_SAW,       30, 50, ENV_STAB,  40, 1, 70, 25, 50, 24, 0, 50, 15}, -6},
-    {"REESE",    {WAVE_SAW,      100, 60, ENV_ORGAN, 50, 0, 40,  0, 50, 12, 1, 80, 20}, -10},
+    {"SUB BASS", {WAVE_SAW,       10, 100, ENV_ORGAN, 50, 1, 60, 22, 50, 12, 0, 50, 10, 20}, -12},
+    {"PLK BASS", {WAVE_SAW,       20, 70, ENV_PLUCK, 40, 1, 80, 18, 52, 12, 0, 50, 15, 35}, -6},
+    {"OCTBASS",  {WAVE_SAW,       30, 50, ENV_STAB,  40, 1, 70, 25, 50, 24, 0, 50, 15, 40}, -6},
+    {"REESE",    {WAVE_SAW,      100, 60, ENV_ORGAN, 50, 0, 40,  0, 50, 12, 1, 80, 20, 55}, -10},
 
-    {"SAWLEAD",  {WAVE_SAW,       30, 30, ENV_LEAD,  30, 1, 60,  0, 50, 12, 1, 60, 40}, 4},
-    {"SQRLEAD",  {WAVE_SQUARE,    20, 20, ENV_LEAD,  25, 1, 50,  0, 50, 12, 1, 30, 35}, 2},
-    {"SOLO 5TH", {WAVE_SAW,       25, 20, ENV_LEAD,  30, 1, 55,  0, 50, 19, 1, 40, 40}, 4},
+    {"SAWLEAD",  {WAVE_SAW,       30, 30, ENV_LEAD,  30, 1, 60,  0, 50, 12, 1, 60, 40, 40}, 4},
+    {"SQRLEAD",  {WAVE_SQUARE,    20, 20, ENV_LEAD,  25, 1, 50,  0, 50, 12, 1, 30, 35, 50}, 2},
+    {"SOLO 5TH", {WAVE_SAW,       25, 20, ENV_LEAD,  30, 1, 55,  0, 50, 19, 1, 40, 40, 35}, 4},
 
-    {"DRONE",    {WAVE_SAW,       30, 90, ENV_SWELL, 65, 0, 30,  0, 50, 12, 1, 70, 60}, -14},
-    {"RISER",    {WAVE_SAW,       90,  0, ENV_SWELL, 85, 1, 100,  0, 50, 12, 1, 60, 55}, -8},
-    {"IMPACT",   {WAVE_SQUARE,    10, 100, ENV_HIT,  50, 1, 90,  0, 50, 12, 0, 50, 70}, -10},
-    {"ZAP",      {WAVE_SAW,       20, 20, ENV_PLUCK, 30, 1, 90, 10, 90, 12, 0, 50, 50}, 6},
-    {"SHIMMER",  {WAVE_TRIANGLE,  40,  0, ENV_SWELL, 70, 1, 40,  0, 50, 24, 1, 90, 65}, 8},
+    {"DRONE",    {WAVE_SAW,       30, 90, ENV_SWELL, 65, 0, 30,  0, 50, 12, 1, 70, 60, 30}, -14},
+    {"RISER",    {WAVE_SAW,       90,  0, ENV_SWELL, 85, 1, 100,  0, 50, 12, 1, 60, 55, 20}, -8},
+    {"IMPACT",   {WAVE_SQUARE,    10, 100, ENV_HIT,  50, 1, 90,  0, 50, 12, 0, 50, 70, 60}, -10},
+    {"ZAP",      {WAVE_SAW,       20, 20, ENV_PLUCK, 30, 1, 90, 10, 90, 12, 0, 50, 50, 30}, 6},
+    {"SHIMMER",  {WAVE_TRIANGLE,  40,  0, ENV_SWELL, 70, 1, 40,  0, 50, 24, 1, 90, 65, 0}, 8},
 };
 
 static const char *family(int preset) {
@@ -312,6 +314,12 @@ static void render(int16_t *out, int n) {
     float decay_rate = patch.fdec ? 1.4427f / (0.04f * jt_exp2((float)patch.fdec * 0.07f)) : 0.0f;
     float poly_mod = ((float)patch.pmod - 50.0f) * 0.16f;       /* semitones at the start */
     float interval = (float)((int)patch.interval - 12);
+    /* Overdrive: push the voice into the clipper harder, then bring the level back. It sits
+     * before the voice filter, so the cutoff tames the buzz like on an analog synth. */
+    float drive_in = 1.0f + (float)patch.drive * 0.15f;
+    float drive_bias = (float)patch.drive * 0.002f;     /* lopsided clipping adds even harmonics */
+    float drive_dc = jt_softclip(drive_bias);
+    float drive_out = 1.0f / (1.0f + (float)patch.drive * 0.004f);
 
     for (int v = 0; v < VOICES; v++) {
         voice_t *voice = &voices[v];
@@ -385,7 +393,7 @@ static void render(int16_t *out, int n) {
             float a = jt_osc_next(&voice->osc[0]);
             float b = jt_osc_next(&voice->osc[1]);
             float sub = jt_osc_next(&voice->osc[2]);
-            float wave = jt_softclip((a + b) * 0.62f + sub * sub_gain);
+            float wave = (jt_softclip(((a + b) * 0.62f + sub * sub_gain) * drive_in + drive_bias) - drive_dc) * drive_out;
             float level = 0.16f + 0.84f * voice->velocity * voice->velocity;
             mix += jt_svf_next(&voice->filter, wave) * env * level;
         }
@@ -532,7 +540,7 @@ static int patch_differs(const patch_t *a, const patch_t *b) {
         a->env != b->env || a->time != b->time || a->fenv_on != b->fenv_on ||
         a->fenv_amt != b->fenv_amt || a->fdec != b->fdec || a->pmod != b->pmod ||
         a->interval != b->interval || a->motion_on != b->motion_on ||
-        a->motion != b->motion || a->rev != b->rev;
+        a->motion != b->motion || a->rev != b->rev || a->drive != b->drive;
 }
 
 static const patch_t *base_patch(int preset, int use_saved) {
@@ -627,7 +635,7 @@ static uint8_t checked[PRESETS];    /* saved tweaks are read the first time a pr
 static int patch_valid(const patch_t *p) {
     return p->wave < WAVES && p->env < ENVS && p->detune <= 100 && p->sub <= 100 &&
         p->time <= 100 && p->fenv_amt <= 100 && p->fdec <= 100 && p->pmod <= 100 &&
-        p->interval <= 24 && p->motion <= 100 && p->rev <= 100 &&
+        p->interval <= 24 && p->motion <= 100 && p->rev <= 100 && p->drive <= 100 &&
         p->fenv_on <= 1 && p->motion_on <= 1;
 }
 
@@ -670,6 +678,9 @@ static void forget_tweaks(int preset) {
 static int octave;
 static int latch;
 static int seq_page;
+static int menu;                    /* the global menu is open */
+static int menu_item;
+#define MENU_ITEMS 1
 static int selected_step;
 static int bpm = 86;
 static uint16_t latched_keys;       /* keys let go while latch was on: still sounding */
@@ -781,14 +792,44 @@ static void tap(int button) {
         }
         break;
     default:
+        if (menu) {
+            menu = 0;
+            view("MENU", "CLOSED", -1, "", 600);
+            break;
+        }
         seq_page = !seq_page;
         view(seq_page ? "SEQUENCE" : "PLAY", "PAGE", -1, "", 800);
         break;
     }
 }
 
+/* The global menu: settings that are not worth a button of their own. Each item edits the
+ * playing patch, so SELECT held 1 to 3 s saves it with the preset like the other tweaks. */
+static void menu_adjust(int clicks) {
+    switch (menu_item) {
+    default:
+        jt_irq_off();
+        patch.drive = (uint8_t)clamp(patch.drive + 2 * clicks, 0, 100);
+        jt_irq_on();
+        break;
+    }
+}
+
+static void menu_show(void) {
+    char num[5];
+    switch (menu_item) {
+    default:
+        put3(num, patch.drive);
+        view_text("DRIVE", "", patch.drive, num);
+        break;
+    }
+    draw_view();
+}
+
 static void select_turn(int clicks) {
-    if (seq_page) {
+    if (menu) {
+        menu_adjust(clicks);
+    } else if (seq_page) {
         jt_irq_off();
         for (int i = 0; i < (clicks < 0 ? -clicks : clicks); i++) {
             if (!step_active(selected_step)) pattern[selected_step] = 0;
@@ -815,7 +856,7 @@ int main(void) {
     int knob_value[2] = {650, 260}, knob_owned[2] = {0, 0};
     int32_t encoder_last, encoder_remainder = 0;
     uint8_t event[4], last_leds = 0xFF;
-    uint32_t frame = 0, select_down_at = 0;
+    uint32_t frame = 0, select_down_at = 0, settings_down_at = 0;
 
     jt_init();
     jt_usb_init();
@@ -884,8 +925,9 @@ int main(void) {
         used &= (uint8_t)~pressed;
         if (pressed & BTN_SELECT) {
             select_down_at = now;
-            if (seq_page) select_press_step();
+            if (seq_page && !menu) select_press_step();
         }
+        if (pressed & BTN_SETTINGS) settings_down_at = now;
 
         /* SELECT turns: a held function button takes them, else preset or step pitch. */
         int32_t enc = jt_encoder();
@@ -947,9 +989,15 @@ int main(void) {
         /* Buttons act when let go, so a hold can still turn into a tweak. */
         for (int b = 0; b < 6; b++) {
             uint8_t bit = (uint8_t)(1u << b);
-            if ((released & bit) && !(used & bit)) tap(b);
+            if ((released & bit) && !(used & bit)) {
+                /* SETTINGS held about half a second without turning or touching opens the menu. */
+                if (b == 5 && now - settings_down_at >= 600) menu = !menu;
+                else tap(b);
+            }
         }
-        if ((released & BTN_SELECT) && !(used & BTN_SELECT) && !seq_page) {
+        if ((released & BTN_SELECT) && !(used & BTN_SELECT) && menu) {
+            menu_item = (menu_item + 1) % MENU_ITEMS;
+        } else if ((released & BTN_SELECT) && !(used & BTN_SELECT) && !seq_page) {
             uint32_t held = now - select_down_at;
             if (held < 1000) {
                 load_preset(preset_index);
@@ -1015,7 +1063,7 @@ int main(void) {
         if (patch.motion_on) leds |= JT_LED_LFO;
         if (patch.fenv_on) leds |= JT_LED_FILTER;
         if (seq_page ? (int)transport : latch) leds |= JT_LED_ARP;
-        if (seq_page) leds |= JT_LED_SETTINGS;
+        if (seq_page || menu) leds |= JT_LED_SETTINGS;
         if (leds != last_leds) {
             jt_leds(leds);
             last_leds = leds;
@@ -1025,13 +1073,15 @@ int main(void) {
             frame = 0;
             uint16_t lit = (uint16_t)(stable_keys | latched_keys);
             uint32_t held = now - select_down_at;
-            if ((stable_panel & BTN_SELECT) && !(used & BTN_SELECT) && !seq_page && held > 300) {
+            if ((stable_panel & BTN_SELECT) && !(used & BTN_SELECT) && !seq_page && !menu && held > 300) {
                 /* what letting go now would do: reset under 1 s, save to 3 s, then factory */
                 view_text(held < 1000 ? "RESET" : held < 3000 ? "SAVE" : "FACTORY", "",
                           (int)(held * 100 / 3000), "");
                 draw_view();
             } else if (view_until > now) {
                 draw_view();
+            } else if (menu) {
+                menu_show();
             } else if (seq_page) {
                 draw_seq(selected_step, bpm, preset_index);
             } else {

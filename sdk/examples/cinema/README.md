@@ -23,6 +23,7 @@ just flash cinema     # on the synth
 | ARP | Latch on or off | Reverb amount and length |
 | SETTINGS | PLAY or SEQ page | Octave, -2 to +2 |
 | SETTINGS + touch key | Preset 1 to 16 of the current bank (1 to 16 or 17 to 32) | |
+| SETTINGS held 0.6 s, nothing else touched | Opens the menu (see below) | |
 | Touch keys | Play 16 notes from B2 | |
 | Cutoff and resonance | The analog filter and the voice filters | |
 
@@ -102,7 +103,19 @@ Bank 1 (SETTINGS + key 1 to 16) is orchestral, bank 2 is keys, bass, leads and e
 
 These were written from the traits above and not heard on the synth: judge them by ear. Change
 them in `PRESET[]` at the top of `main.c`; each row lists wave, detune, sub, envelope, time,
-filter envelope amount, filter decay, poly-mod, interval, motion and reverb.
+filter envelope amount, filter decay, poly-mod, interval, motion, reverb and drive.
+
+## Menu
+
+Hold SETTINGS for about 0.6 s without turning SELECT or touching a key: the SETTINGS light stays on and the display shows the menu item with a bar. Turn SELECT to change the value, press SELECT for the next item, tap SETTINGS (or hold it again) to close. The keys keep playing while the menu is open.
+
+| Item | Range | Does |
+|---|---|---|
+| DRIVE | 0 to 100 | Overdrive on every voice, before its filter: more harmonics and a lopsided clip for even ones. 0 is clean. 35 to 60 is raw on a bass or lead. |
+
+DRIVE belongs to the preset: each preset has its own default (bass, leads, IMPACT and TAPE PAD have some), a change shows the `*` on the play page, and SELECT held 1 to 3 s saves it with the other tweaks. Saved tweaks from an earlier version of the firmware are ignored, because the storage format changed (`CN03`).
+
+Drive is checked in the simulator only: at 100 on eight voices the peak is 0.80 and the audio interrupt stays at 53 %. A lopsided clip shifts the average level a little; whether that is audible on the synth is not known.
 
 ## Sequencer
 
