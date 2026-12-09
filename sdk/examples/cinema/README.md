@@ -1,8 +1,8 @@
-# cinema: a polyphonic performance synth with 32 filmic presets
+# cinema: a polyphonic performance synth with 48 filmic presets
 
 `cinema` is played like a piano. Eight voices, each two oscillators and a triangle sub,
 pass through a velocity-aware resonant low-pass filter and a dark, damped reverb. SELECT steps
-through 32 presets. Every button has two layers: a tap switches something, and holding the
+through 48 presets. Every button has two layers: a tap switches something, and holding the
 button while turning SELECT sets how much. The output is mono.
 
 ```sh
@@ -22,7 +22,7 @@ just flash cinema     # on the synth
 | AMP | Envelope PAD, LEAD, PLUCK, SWELL, HIT, ORGAN, STAB or BOW | Envelope time: attack and release, 0.25 to 4 times |
 | ARP | Latch on or off | Reverb amount and length |
 | SETTINGS | PLAY or SEQ page | Octave, -2 to +2 |
-| SETTINGS + touch key | Preset 1 to 16 of the current bank (1 to 16 or 17 to 32) | |
+| SETTINGS + touch key | Preset 1 to 16 of the current bank (1 to 16, 17 to 32 or 33 to 48) | |
 | SETTINGS held 0.6 s, nothing else touched | Opens the menu (see below) | |
 | Touch keys | Play 16 notes from B2 | |
 | Cutoff and resonance | The analog filter and the voice filters | |
@@ -64,7 +64,7 @@ did not have either.
 
 ## Presets
 
-Bank 1 (SETTINGS + key 1 to 16) is orchestral, bank 2 is keys, bass, leads and effects.
+Bank 1 (SETTINGS + key 1 to 16) is orchestral, bank 2 is keys, bass, leads and effects, bank 3 is dream: warm, slow, with a long echo.
 
 | # | Name | Family | Character |
 |---|---|---|---|
@@ -100,8 +100,24 @@ Bank 1 (SETTINGS + key 1 to 16) is orchestral, bank 2 is keys, bass, leads and e
 | 30 | IMPACT | FX | A low square with a hard start and a long tail |
 | 31 | ZAP | FX | A pitch that falls fast: poly-mod |
 | 32 | SHIMMER | FX | Triangles an octave apart, slow swell, large reverb |
+| 33 | VELVET | DRM | The big warm pad: soft squares, a little sub, calm motion |
+| 34 | TAPE SEA | DRM | Lo-fi: dark squares, much motion, slow poly-mod drift, a hint of drive |
+| 35 | AMBER | DRM | Round triangles, slow bloom |
+| 36 | MOONLIT | DRM | Airy triangles with a fifth on top, a long echo |
+| 37 | HAZE | DRM | Very wide squares, nearly still |
+| 38 | CHOIR 80 | DRM | A breathy ensemble: triangles, bowed attack, gentle drift |
+| 39 | MEMORY | DRM | A Juno-style chord pad with a rhythmic echo |
+| 40 | FADEOUT | DRM | The filter closes slowly, the echo repeats long |
+| 41 | MIRAGE | DRM | Triangles an octave apart, strong motion |
+| 42 | LULLABY | DRM | A music box: triangles a fifth apart, a long echo |
+| 43 | DREAMKEY | DRM | Soft 80s pluck keys on a big echo |
+| 44 | SLOWDIVE | DRM | A huge triangle wash with a hint of drive |
+| 45 | SUNSET | DRM | A soft, round horn pad, a fifth on top |
+| 46 | NEON | DRM | A soft triangle lead with a long echo |
+| 47 | DRIFT | DRM | A slowly moving pad with an unstable pitch |
+| 48 | AFTERGLO | DRM | The big closing pad: long swell, the longest echo |
 
-These were written from the traits above and not heard on the synth: judge them by ear. Change
+The first 32 were written from the traits above and bank 3 from a brief for warm, dreamy, soft tones (squares and triangles only, long releases, reverb 55 to 65, a little or no sub so chords stay clear, and the echo carrying the space). None of them has been heard on the synth: judge them by ear. Change
 them in `PRESET[]` at the top of `main.c`; each row lists wave, detune, sub, envelope, time,
 filter envelope amount, filter decay, poly-mod, interval, motion, reverb, drive, destroy, delay, delay time and delay feedback.
 

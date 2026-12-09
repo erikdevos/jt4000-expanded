@@ -27,7 +27,7 @@
 #define STEPS 16
 #define SEQ_OWNER 1000
 #define REST_STEP (-128)
-#define PRESETS 32              /* two banks of 16: SETTINGS + a key picks within the bank */
+#define PRESETS 48              /* three banks of 16: SETTINGS + a key picks within the bank */
 #define BANK 16
 #define SAVE_TAG JT_TAG('C', 'N', '0', '4')
 #define SAVE_STRIDE 32          /* bytes of EEPROM per preset: 18 of patch + 8 of record header */
@@ -64,7 +64,7 @@ typedef struct {
     int8_t bright;                  /* shifts the voice filters, in semitones of cutoff */
 } preset_t;
 
-/* Families, in order: PAD 1-6, STR 7-11, BRS 12-16, KEY 17-20, BAS 21-24, LED 25-27, FX 28-32.
+/* Families, in order: PAD 1-6, STR 7-11, BRS 12-16, KEY 17-20, BAS 21-24, LED 25-27, FX 28-32, DRM 33-48.
  * Written from what defines the Pro 800 and without hearing them on the synth: judge by ear. */
 static const preset_t PRESET[PRESETS] = {
     /* name        wave           det sub env        time fe  fa  fd  pm  int mo  mm  rev drv dst dly dt  df  bright */
@@ -106,11 +106,28 @@ static const preset_t PRESET[PRESETS] = {
     {"IMPACT",   {WAVE_SQUARE, 10, 100, ENV_HIT, 50, 1, 90, 0, 50, 12, 0, 50, 70, 60, 0, 0, 0, 0}, -10},
     {"ZAP",      {WAVE_SAW, 20, 20, ENV_PLUCK, 30, 1, 90, 10, 90, 12, 0, 50, 50, 30, 0, 35, 35, 45}, 6},
     {"SHIMMER",  {WAVE_TRIANGLE, 40, 0, ENV_SWELL, 70, 1, 40, 0, 50, 24, 1, 90, 65, 0, 0, 25, 70, 45}, 8},
+
+    {"VELVET",   {WAVE_SQUARE,   45, 20, ENV_PAD, 55, 1, 35, 0, 50, 12, 1, 30, 65, 0, 0, 25, 55, 35}, -3},
+    {"TAPE SEA", {WAVE_SQUARE,   35, 10, ENV_SWELL, 65, 1, 20, 80, 48, 12, 1, 80, 60, 15, 0, 40, 70, 50}, -6},
+    {"AMBER",    {WAVE_TRIANGLE, 35, 15, ENV_PAD, 60, 1, 30, 0, 50, 12, 1, 40, 65, 0, 0, 30, 60, 40}, 0},
+    {"MOONLIT",  {WAVE_TRIANGLE, 25, 0, ENV_SWELL, 65, 1, 25, 0, 50, 19, 1, 50, 65, 0, 0, 35, 80, 45}, 4},
+    {"HAZE",     {WAVE_SQUARE,   70, 0, ENV_SWELL, 70, 1, 15, 0, 50, 12, 1, 15, 65, 0, 0, 20, 50, 30}, -2},
+    {"CHOIR 80", {WAVE_TRIANGLE, 30, 0, ENV_BOW, 55, 1, 20, 75, 51, 12, 1, 55, 65, 0, 0, 25, 65, 35}, 3},
+    {"MEMORY",   {WAVE_SQUARE,   40, 10, ENV_PAD, 55, 1, 40, 0, 50, 12, 1, 35, 60, 0, 0, 45, 65, 45}, 2},
+    {"FADEOUT",  {WAVE_TRIANGLE, 30, 0, ENV_SWELL, 75, 1, 20, 85, 49, 12, 1, 50, 60, 0, 0, 40, 85, 55}, -3},
+    {"MIRAGE",   {WAVE_TRIANGLE, 40, 0, ENV_SWELL, 70, 1, 30, 0, 50, 24, 1, 85, 65, 0, 0, 35, 75, 45}, 6},
+    {"LULLABY",  {WAVE_TRIANGLE, 10, 0, ENV_PLUCK, 75, 1, 30, 55, 52, 19, 0, 50, 65, 0, 0, 55, 60, 50}, 8},
+    {"DREAMKEY", {WAVE_SQUARE,   35, 10, ENV_PLUCK, 70, 1, 40, 55, 52, 12, 1, 40, 60, 0, 0, 50, 70, 50}, 2},
+    {"SLOWDIVE", {WAVE_TRIANGLE, 85, 0, ENV_SWELL, 70, 1, 20, 0, 50, 12, 1, 65, 65, 10, 0, 45, 75, 50}, -1},
+    {"SUNSET",   {WAVE_SQUARE,   30, 20, ENV_LEAD, 50, 1, 50, 0, 50, 19, 1, 25, 60, 0, 0, 30, 55, 35}, -2},
+    {"NEON",     {WAVE_TRIANGLE, 20, 10, ENV_LEAD, 50, 1, 45, 0, 50, 12, 1, 55, 55, 0, 0, 55, 70, 55}, 5},
+    {"DRIFT",    {WAVE_SQUARE,   50, 15, ENV_PAD, 60, 1, 30, 85, 47, 12, 1, 75, 65, 0, 0, 35, 60, 40}, -5},
+    {"AFTERGLO", {WAVE_TRIANGLE, 55, 0, ENV_SWELL, 75, 1, 15, 0, 50, 12, 1, 45, 65, 0, 0, 50, 90, 55}, 1},
 };
 
 static const char *family(int preset) {
     return preset < 6 ? "PAD" : preset < 11 ? "STR" : preset < 16 ? "BRS" : preset < 20 ? "KEY" :
-        preset < 24 ? "BAS" : preset < 27 ? "LED" : "FX ";
+        preset < 24 ? "BAS" : preset < 27 ? "LED" : preset < 32 ? "FX " : "DRM";
 }
 
 static const struct { const char *name; float attack, decay, sustain, release; } ENV[ENVS] = {
