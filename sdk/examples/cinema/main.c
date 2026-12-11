@@ -781,9 +781,7 @@ static volatile uint32_t sec_max[4];      /* worst time in events, control, voic
 /* With CINEMA_DIAG on, the synth reports how busy it is over USB MIDI every half second, as a
  * SysEx: F0 7D 01, the worst block and the last block in hundreds of cycles (two 7-bit bytes
  * each), the number of sounding voices, whether the load shedding is on, the preset, and the
- * flash controller's ACR register (five 7-bit bytes), then F7. CC 110 with bit 6 set and the
- * low three bits as PRFTEN, ICEN and DCEN switches the flash prefetch and caches, to try what
- * they do without flashing again. */
+ * flash controller's ACR register (five 7-bit bytes), then F7. */
 #define CINEMA_DIAG 0
 static uint8_t shed;
 #ifdef JT_HOST
@@ -1849,6 +1847,26 @@ static void menu_adjust(int clicks) {
     if (menu_item == PATCH_ITEMS + 3) arp_mode_changed(was_arp);
 }
 
+/* ---- load report for the editor ----
+ * Four times a second the synth sends F0 7D 03, the load, the voices, the shed flag, F7. It is a
+ * message of its own, so the editor's state dump (F0 7D 02) is unchanged.
+ *   load    the longest block of the last quarter second, in % of the time a block has, 0 to 127
+ *           (a value over 100 means a block ran late)
+ *   voices  voices sounding, 0 to 8
+ *   shed    1 while the synth cuts releases short because the load is high */
+static void load_report(uint32_t now) {
+    static uint32_t last;
+    if (now - last < 250) return;
+    last = now;
+    uint32_t peak = load_peak;
+    load_peak = 0;
+    uint32_t pct = peak / ((170000000u / JT_SAMPLE_RATE) * (uint32_t)JT_AUDIO_BLOCK / 100u);
+    uint8_t active = 0;
+    for (int i = 0; i < VOICES; i++) active = (uint8_t)(active + (voices[i].amp.stage != 0));
+    const uint8_t m[7] = {0xF0, 0x7D, 0x03, (uint8_t)(pct > 127 ? 127 : pct), active, (uint8_t)(shed != 0), 0xF7};
+    jt_midi_send_sysex(m, 7);
+}
+
 static void menu_show(void) {
     const menu_t *m = &MENU[menu_item];
     int v = *menu_ptr(menu_item);
@@ -2091,6 +2109,7 @@ int main(void) {
         jt_delay_ms(10);
         uint32_t now = now_ms();
 
+        load_report(now);
 #if CINEMA_DIAG
         if (now - last_diag >= 500) {
             last_diag = now;
@@ -2245,11 +2264,6 @@ int main(void) {
                 mod_wheel = event[3];
             } else if (kind == 0xB && remote_cc(event[2], event[3])) {
                 /* the editor's controls: see "remote control" above */
-#if CINEMA_DIAG && !defined(JT_HOST)
-            } else if (kind == 0xB && event[2] == 110 && (event[3] & 0x40)) {
-                volatile uint32_t *acr = (volatile uint32_t *)0x40022000u;
-                *acr = (*acr & ~0x700u) | ((uint32_t)(event[3] & 7) << 8);
-#endif
             } else if (kind == 0xC) {
                 if (event[2] < PRESETS) load_preset(event[2]);
             } else if (kind == 0xD) {
