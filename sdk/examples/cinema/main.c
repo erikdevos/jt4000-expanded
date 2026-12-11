@@ -315,7 +315,7 @@ static inline int16_t ring_sample(float x) {
 
 /* The master limiter: when the level passes the ceiling, the gain follows it down quickly and
  * comes back slowly. The output stage's soft clip catches what gets through before it reacts. */
-static float limit_sample(float x) {
+static inline __attribute__((always_inline)) float limit_sample(float x) {
     float ax = x < 0.0f ? -x : x;
     lim_env += (ax - lim_env) * (ax > lim_env ? 0.25f : 0.0004f);
     float g = lim_env > lim_th ? lim_th / lim_env : 1.0f;
@@ -556,6 +556,16 @@ static inline __attribute__((always_inline)) float blep_edge(float t, float dt) 
  * SDK's functions, so every phase and filter state was loaded from memory and stored back for
  * every sample. Now a voice runs a whole block with its state in registers and the maths written
  * out inline, with one copy of the loop for each waveform. The sound is the same. */
+/* Code that runs from RAM. The flash is on 8 wait states at 170 MHz and its cache holds 256
+ * bytes, so code that does not fit it runs at about a third of the speed; measured on the synth,
+ * the audio interrupt took twice what the simulator said. RAM has no wait states. The linker
+ * keeps `.data*` sections in RAM and the start-up code copies them from flash. */
+#ifdef JT_HOST
+#define RAMFN __attribute__((noinline))
+#else
+#define RAMFN __attribute__((section(".data.ramfunc"), noinline, aligned(4)))
+#endif
+
 typedef struct {
     float sub_gain, noise_gain, sync_amt;
     float drive_in, drive_bias, drive_dc, drive_out, destroy_in, destroy_out;
@@ -683,16 +693,88 @@ static inline __attribute__((always_inline)) void voice_block(
     *peak = pk;
 }
 
-static __attribute__((noinline)) void mix_voice(voice_t *v, float *restrict mix, int n, const vmix_t *P, float *peak) {
-    if (P->pulse) voice_block(v, mix, n, P, peak, JT_WAVE_SQUARE, 1);
-    else if (P->wave == JT_WAVE_SAW) voice_block(v, mix, n, P, peak, JT_WAVE_SAW, 0);
-    else if (P->wave == JT_WAVE_SQUARE) voice_block(v, mix, n, P, peak, JT_WAVE_SQUARE, 0);
-    else voice_block(v, mix, n, P, peak, JT_WAVE_TRIANGLE, 0);
+static RAMFN void mix_voice(voice_t *v, float *restrict mix, int n, const vmix_t *P, float *peak) {
+    voice_block(v, mix, n, P, peak, P->wave, P->pulse);
+}
+
+/* The SDK's reverb (jt_reverb_next in dsp.c), the same arithmetic, so that it can run from RAM. */
+static int16_t rv_ap1[89], rv_ap2[131], rv_l0[443], rv_l1[577], rv_l2[691], rv_l3[809];
+static int16_t *rv_line[4] = {rv_l0, rv_l1, rv_l2, rv_l3};     /* not const: these stay in RAM */
+static uint16_t rv_len[4] = {443, 577, 691, 809};
+
+static inline __attribute__((always_inline)) int16_t to16(float x) {
+    x *= 32767.0f;
+    if (x > 32767.0f) x = 32767.0f;
+    if (x < -32767.0f) x = -32767.0f;
+    return (int16_t)x;
+}
+
+static inline __attribute__((always_inline)) float fsin(float phase) {      /* jt_sin */
+    float x = 2.0f * phase - 1.0f;
+    float ax = x < 0 ? -x : x;
+    float y = 4.0f * x * (1.0f - ax);
+    float ay = y < 0 ? -y : y;
+    y = 0.225f * (y * ay - y) + y;
+    return -y;
+}
+
+static inline __attribute__((always_inline)) float rv_allpass(int16_t *buf, uint16_t *w, int len, float x) {
+    float z = buf[*w] * (1.0f / 32767.0f);
+    float v = x + 0.6f * z;
+    buf[*w] = to16(v);
+    if (++*w >= len) *w = 0;
+    return z - 0.6f * v;
+}
+
+static RAMFN float reverb_fast(jt_reverb_t *r, float x) {
+    float o[4], sum = 0.0f;
+    x = rv_allpass(rv_ap1, &r->w[4], 89, x * 0.3f);
+    x = rv_allpass(rv_ap2, &r->w[5], 131, x);
+
+    r->lfo += 0.00004f;
+    if (r->lfo >= 1.0f) r->lfo -= 1.0f;
+    float wob = 4.0f + 3.5f * fsin(r->lfo);
+
+    for (int i = 0; i < 4; i++) {
+        int len = rv_len[i], w = r->w[i];
+        if (i & 1) {
+            o[i] = rv_line[i][w] * (1.0f / 32767.0f);
+        } else {
+            float d = i ? wob : 8.0f - wob;
+            int whole = (int)d;
+            float frac = d - (float)whole;
+            int a = w + whole, b;
+            if (a >= len) a -= len;
+            b = a + 1;
+            if (b >= len) b -= len;
+            o[i] = (rv_line[i][a] + (rv_line[i][b] - rv_line[i][a]) * frac) * (1.0f / 32767.0f);
+        }
+        sum += o[i];
+    }
+    sum *= 0.5f;
+    float g = 0.6f + 0.385f * r->decay, keep = 1.0f - 0.85f * r->damp;
+    for (int i = 0; i < 4; i++) {
+        r->lp[i] += (o[i] - sum - r->lp[i]) * keep;
+        rv_line[i][r->w[i]] = to16(x + r->lp[i] * g);
+        if (++r->w[i] >= rv_len[i]) r->w[i] = 0;
+    }
+    return (o[0] - o[1] + o[2] - o[3]) * 0.5f;
 }
 
 /* How long a block takes, in CPU cycles: the Cortex-M4's cycle counter (DWT). The simulator and
  * the host build have none and read zero. A block must finish in 5312 * 64 cycles. */
 static volatile uint32_t load_last, load_peak;
+#ifndef JT_HOST
+extern char _ebss;
+static uint32_t stack_free(void) {
+    const uint32_t *q = (const uint32_t *)&_ebss;
+    while ((uintptr_t)q < 0x20008000u && *q == 0xDEADBEEFu) q++;
+    return (uint32_t)((uintptr_t)q - (uintptr_t)&_ebss);
+}
+#else
+static uint32_t stack_free(void) { return 0; }
+#endif
+static volatile uint32_t sec_max[4];      /* worst time in events, control, voices, effects: cycles */
 /* With CINEMA_DIAG on, the synth reports how busy it is over USB MIDI every half second, as a
  * SysEx: F0 7D 01, the worst block and the last block in hundreds of cycles (two 7-bit bytes
  * each), the number of sounding voices, whether the load shedding is on, the preset, and the
@@ -707,19 +789,151 @@ static inline uint32_t cycle_count(void) { return 0; }
 static inline uint32_t cycle_count(void) { return *(volatile uint32_t *)0xE0001004u; }
 #endif
 
+/* ---- the effects and the output, a sample at a time ---- */
+static uint32_t reverb_phase;
+static float reverb_now, reverb_prev, half_sample, half_dry;
+static uint32_t delay_pos;
+static float delay_out, delay_lp, dly_mod;
+static float pwm_phase;
+static float chorus_phase, flange_phase, phaser_phase, trem_phase, wow_phase, flutter_phase;
+static float chorus_d[3], flange_d, trem_g = 1.0f, gate_g = 1.0f, gate_pos, ring_phase;
+static float ap_x[4], ap_y[4], ph_last;
+static float crush_held;
+static uint32_t crush_count;
+
+typedef struct {
+    float crush_amt, crush_levels, ring_amt, ring_inc, phaser_amt, ph_a, flange_amt, flange_step, chorus_amt, trem_depth, trem_step, gate_depth, gate_target, delay_mix, delay_feed, mix_rev, tone_coef, dly_mod_target, shimmer_amt;
+    float chorus_step[3];
+    uint32_t crush_hold, delay_samples;
+    int limit_on;
+} fxp_t;
+static fxp_t FX;
+
+static RAMFN void effects_block(int16_t *out, const float *mixbuf, int n) {
+    const float crush_amt = FX.crush_amt;
+    const float crush_levels = FX.crush_levels;
+    const float ring_amt = FX.ring_amt;
+    const float ring_inc = FX.ring_inc;
+    const float phaser_amt = FX.phaser_amt;
+    const float ph_a = FX.ph_a;
+    const float flange_amt = FX.flange_amt;
+    const float flange_step = FX.flange_step;
+    const float chorus_amt = FX.chorus_amt;
+    const float trem_depth = FX.trem_depth;
+    const float trem_step = FX.trem_step;
+    const float gate_depth = FX.gate_depth;
+    const float gate_target = FX.gate_target;
+    const float delay_mix = FX.delay_mix;
+    const float delay_feed = FX.delay_feed;
+    const float mix_rev = FX.mix_rev;
+    const float tone_coef = FX.tone_coef;
+    const float dly_mod_target = FX.dly_mod_target;
+    const float shimmer_amt = FX.shimmer_amt;
+    const uint32_t crush_hold = FX.crush_hold;
+    const uint32_t delay_samples = FX.delay_samples;
+    const int limit_on = FX.limit_on;
+    const float chorus_step[3] = {FX.chorus_step[0], FX.chorus_step[1], FX.chorus_step[2]};
+
+    for (int i = 0; i < n; i++) {
+        float mix = mixbuf[i];
+
+        float dry = mix * 0.24f;
+        if (patch.crush) {
+            if (++crush_count >= crush_hold) {
+                crush_count = 0;
+                float q = dry * crush_levels;
+                crush_held = (float)(int)(q + (q >= 0.0f ? 0.5f : -0.5f)) / crush_levels;
+            }
+            dry = dry + (crush_held - dry) * (0.4f + 0.6f * crush_amt);
+        }
+        if (ring_amt > 0.0f) {
+            ring_phase += ring_inc;
+            if (ring_phase >= 1.0f) ring_phase -= 1.0f;
+            dry = dry * (1.0f - 0.6f * ring_amt) + dry * fsin(ring_phase) * (0.9f * ring_amt);
+        }
+        if (phaser_amt > 0.0f) {
+            float v = dry + ph_last * (0.55f * phaser_amt);
+            for (int k = 0; k < 4; k++) {
+                float y = ph_a * v + ap_x[k] - ph_a * ap_y[k];
+                ap_x[k] = v;
+                ap_y[k] = y;
+                v = y;
+            }
+            ph_last = v;
+            dry = dry * (1.0f - 0.5f * phaser_amt) + v * (0.5f * phaser_amt);
+        }
+        if (flange_amt > 0.0f) {
+            flange_d += flange_step;
+            float d = ring_read(flange_buf, flange_w, 511, flange_d) * (1.0f / 30000.0f);
+            flange_buf[flange_w] = ring_sample(dry + d * (0.55f * flange_amt));
+            flange_w = (flange_w + 1) & 511;
+            dry += d * (0.7f * flange_amt);
+        }
+        if (chorus_amt > 0.0f) {
+            chorus_buf[chorus_w] = ring_sample(dry);
+            chorus_w = (chorus_w + 1) & 1023;
+            chorus_d[0] += chorus_step[0];
+            chorus_d[1] += chorus_step[1];
+            chorus_d[2] += chorus_step[2];
+            float taps = ring_read(chorus_buf, chorus_w, 1023, chorus_d[0]) +
+                         ring_read(chorus_buf, chorus_w, 1023, chorus_d[1]) +
+                         ring_read(chorus_buf, chorus_w, 1023, chorus_d[2]);
+            dry = dry * (1.0f - 0.35f * chorus_amt) + taps * (0.25f * chorus_amt / 30000.0f);
+        }
+        if (trem_depth > 0.0f) {
+            trem_g += trem_step;
+            dry *= trem_g;
+        }
+
+        if (gate_depth > 0.0f) {
+            gate_g += (gate_target - gate_g) * 0.01f;
+            dry *= gate_g;
+        }
+
+        float wet = dry + delay_out * delay_mix;
+        if (reverb_phase == 0) {
+            half_sample = wet;
+            half_dry = dry;
+            float x = wet + reverb_prev * mix_rev;
+            out[i] = (int16_t)(sclip(limit_on ? limit_sample(x) : x) * 30000.0f);
+            reverb_phase = 1;
+        } else {
+            /* Echo and reverb both run at 16 kHz. The echo is fed back through the clipper
+             * so that it saturates instead of running away, and the reverb hears it too.
+             * Tape wobble moves the read point a fraction of a sample at a time; DLY DARK is a
+             * low-pass in the feedback; the shimmer is octave-up grains of the echo line. */
+            float input = 0.5f * (half_sample + wet);
+            dly_mod += (dly_mod_target - dly_mod) * 0.05f;
+            float back = (float)delay_samples + dly_mod;
+            uint32_t whole = (uint32_t)back;
+            float frac = back - (float)whole;
+            uint32_t r0 = (delay_pos + DELAY_LEN - whole) & (DELAY_LEN - 1);
+            float da = (float)delay_line[r0], db = (float)delay_line[(r0 - 1) & (DELAY_LEN - 1)];
+            float raw = (da + (db - da) * frac) * (1.0f / 32768.0f);
+            if (tone_coef < 1.0f) {
+                delay_lp += (raw - delay_lp) * tone_coef;
+                raw = delay_lp;
+            }
+            delay_out = raw;
+            float shim = 0.0f;
+            if (shimmer_amt > 0.0f) {
+                shim_tape.w = delay_pos;
+                shim = jt_grains_next(&grains, &shim_tape) * shimmer_amt;
+            }
+            delay_line[delay_pos] = (int16_t)(sclip(0.5f * (half_dry + dry) + delay_out * delay_feed + shim * 0.25f) * 32000.0f);
+            if (++delay_pos >= DELAY_LEN) delay_pos = 0;
+            reverb_prev = reverb_now;
+            reverb_now = reverb_fast(&reverb, input + shim * 1.2f);
+            float x = wet + reverb_prev * mix_rev;
+            out[i] = (int16_t)(sclip(limit_on ? limit_sample(x) : x) * 30000.0f);
+            reverb_phase = 0;
+        }
+    }
+}
+
 static void render(int16_t *out, int n) {
     static uint32_t sample_in_step, step_index = STEPS - 1;
     static uint32_t sequence_note_active;
-    static uint32_t reverb_phase;
-    static float reverb_now, reverb_prev, half_sample, half_dry;
-    static uint32_t delay_pos;
-    static float delay_out, delay_lp, dly_mod;
-    static float pwm_phase;
-    static float chorus_phase, flange_phase, phaser_phase, trem_phase, wow_phase, flutter_phase;
-    static float chorus_d[3], flange_d, trem_g = 1.0f, gate_g = 1.0f, gate_pos, ring_phase;
-    static float ap_x[4], ap_y[4], ph_last;
-    static float crush_held;
-    static uint32_t crush_count;
 
     const uint32_t t_start = cycle_count();
     /* When the last block used more than 85 % of the time, let the voices that are fading out fade
@@ -728,6 +942,24 @@ static void render(int16_t *out, int n) {
         const uint32_t budget = (170000000u / JT_SAMPLE_RATE) * (uint32_t)JT_AUDIO_BLOCK;
         if (load_last > budget / 100u * 85u) shed = 1;
         else if (load_last < budget / 100u * 60u) shed = 0;
+        /* The emergency brake. A block that takes the whole of its time leaves nothing for the main
+         * loop, which then never sees the next note-off or the buttons: the synth hangs with the
+         * notes stuck. Over 92 %, one voice is dropped per block, a releasing one first and then
+         * the quietest, until the load is back. */
+        if (load_last > budget / 100u * 92u) {
+            int victim = -1;
+            float lowest = 1e9f;
+            for (int v = 0; v < VOICES; v++) {
+                if (voices[v].amp.stage == 0) continue;
+                float score = voices[v].amp.level + (voices[v].amp.stage == 3 ? 0.0f : 10.0f);
+                if (score < lowest) { lowest = score; victim = v; }
+            }
+            if (victim >= 0) {
+                voices[victim].amp.stage = 0;
+                voices[victim].amp.level = 0.0f;
+                voices[victim].owner = -1;
+            }
+        }
     }
 
     audio_samples += (uint32_t)n;
@@ -907,6 +1139,7 @@ static void render(int16_t *out, int n) {
         }
     }
 
+    const uint32_t t_ev = cycle_count();
     for (int v = 0; v < VOICES; v++) {
         voice_t *voice = &voices[v];
         voice->note += (voice->target - voice->note) * voice->glide;
@@ -950,6 +1183,7 @@ static void render(int16_t *out, int n) {
         jt_svf_set(&voice->filter, jt_note_hz(cutoff), resonance, SR);
     }
 
+    const uint32_t t_ctl = cycle_count();
     float mixbuf[JT_AUDIO_BLOCK];
     for (int i = 0; i < n; i++) mixbuf[i] = 0.0f;
     {
@@ -975,106 +1209,42 @@ static void render(int16_t *out, int n) {
         }
     }
 
-    for (int i = 0; i < n; i++) {
-        float mix = mixbuf[i];
-
-        float dry = mix * 0.24f;
-        if (patch.crush) {
-            if (++crush_count >= crush_hold) {
-                crush_count = 0;
-                float q = dry * crush_levels;
-                crush_held = (float)(int)(q + (q >= 0.0f ? 0.5f : -0.5f)) / crush_levels;
-            }
-            dry = dry + (crush_held - dry) * (0.4f + 0.6f * crush_amt);
-        }
-        if (ring_amt > 0.0f) {
-            ring_phase += ring_inc;
-            if (ring_phase >= 1.0f) ring_phase -= 1.0f;
-            dry = dry * (1.0f - 0.6f * ring_amt) + dry * jt_sin(ring_phase) * (0.9f * ring_amt);
-        }
-        if (phaser_amt > 0.0f) {
-            float v = dry + ph_last * (0.55f * phaser_amt);
-            for (int k = 0; k < 4; k++) {
-                float y = ph_a * v + ap_x[k] - ph_a * ap_y[k];
-                ap_x[k] = v;
-                ap_y[k] = y;
-                v = y;
-            }
-            ph_last = v;
-            dry = dry * (1.0f - 0.5f * phaser_amt) + v * (0.5f * phaser_amt);
-        }
-        if (flange_amt > 0.0f) {
-            flange_d += flange_step;
-            float d = ring_read(flange_buf, flange_w, 511, flange_d) * (1.0f / 30000.0f);
-            flange_buf[flange_w] = ring_sample(dry + d * (0.55f * flange_amt));
-            flange_w = (flange_w + 1) & 511;
-            dry += d * (0.7f * flange_amt);
-        }
-        if (chorus_amt > 0.0f) {
-            chorus_buf[chorus_w] = ring_sample(dry);
-            chorus_w = (chorus_w + 1) & 1023;
-            chorus_d[0] += chorus_step[0];
-            chorus_d[1] += chorus_step[1];
-            chorus_d[2] += chorus_step[2];
-            float taps = ring_read(chorus_buf, chorus_w, 1023, chorus_d[0]) +
-                         ring_read(chorus_buf, chorus_w, 1023, chorus_d[1]) +
-                         ring_read(chorus_buf, chorus_w, 1023, chorus_d[2]);
-            dry = dry * (1.0f - 0.35f * chorus_amt) + taps * (0.25f * chorus_amt / 30000.0f);
-        }
-        if (trem_depth > 0.0f) {
-            trem_g += trem_step;
-            dry *= trem_g;
-        }
-
-        if (gate_depth > 0.0f) {
-            gate_g += (gate_target - gate_g) * 0.01f;
-            dry *= gate_g;
-        }
-
-        float wet = dry + delay_out * delay_mix;
-        if (reverb_phase == 0) {
-            half_sample = wet;
-            half_dry = dry;
-            float x = wet + reverb_prev * mix_rev;
-            out[i] = (int16_t)(jt_softclip(limit_on ? limit_sample(x) : x) * 30000.0f);
-            reverb_phase = 1;
-        } else {
-            /* Echo and reverb both run at 16 kHz. The echo is fed back through the clipper
-             * so that it saturates instead of running away, and the reverb hears it too.
-             * Tape wobble moves the read point a fraction of a sample at a time; DLY DARK is a
-             * low-pass in the feedback; the shimmer is octave-up grains of the echo line. */
-            float input = 0.5f * (half_sample + wet);
-            dly_mod += (dly_mod_target - dly_mod) * 0.05f;
-            float back = (float)delay_samples + dly_mod;
-            uint32_t whole = (uint32_t)back;
-            float frac = back - (float)whole;
-            uint32_t r0 = (delay_pos + DELAY_LEN - whole) & (DELAY_LEN - 1);
-            float da = (float)delay_line[r0], db = (float)delay_line[(r0 - 1) & (DELAY_LEN - 1)];
-            float raw = (da + (db - da) * frac) * (1.0f / 32768.0f);
-            if (tone_coef < 1.0f) {
-                delay_lp += (raw - delay_lp) * tone_coef;
-                raw = delay_lp;
-            }
-            delay_out = raw;
-            float shim = 0.0f;
-            if (shimmer_amt > 0.0f) {
-                shim_tape.w = delay_pos;
-                shim = jt_grains_next(&grains, &shim_tape) * shimmer_amt;
-            }
-            delay_line[delay_pos] = (int16_t)(jt_softclip(0.5f * (half_dry + dry) + delay_out * delay_feed + shim * 0.25f) * 32000.0f);
-            if (++delay_pos >= DELAY_LEN) delay_pos = 0;
-            reverb_prev = reverb_now;
-            reverb_now = jt_reverb_next(&reverb, input + shim * 1.2f);
-            float x = wet + reverb_prev * mix_rev;
-            out[i] = (int16_t)(jt_softclip(limit_on ? limit_sample(x) : x) * 30000.0f);
-            reverb_phase = 0;
-        }
-    }
+    const uint32_t t_vox = cycle_count();
+    FX.crush_amt = crush_amt;
+    FX.crush_levels = crush_levels;
+    FX.ring_amt = ring_amt;
+    FX.ring_inc = ring_inc;
+    FX.phaser_amt = phaser_amt;
+    FX.ph_a = ph_a;
+    FX.flange_amt = flange_amt;
+    FX.flange_step = flange_step;
+    FX.chorus_amt = chorus_amt;
+    FX.trem_depth = trem_depth;
+    FX.trem_step = trem_step;
+    FX.gate_depth = gate_depth;
+    FX.gate_target = gate_target;
+    FX.delay_mix = delay_mix;
+    FX.delay_feed = delay_feed;
+    FX.mix_rev = mix_rev;
+    FX.tone_coef = tone_coef;
+    FX.dly_mod_target = dly_mod_target;
+    FX.shimmer_amt = shimmer_amt;
+    FX.crush_hold = crush_hold;
+    FX.delay_samples = delay_samples;
+    FX.limit_on = limit_on;
+    FX.chorus_step[0] = chorus_step[0];
+    FX.chorus_step[1] = chorus_step[1];
+    FX.chorus_step[2] = chorus_step[2];
+    effects_block(out, mixbuf, n);
     filter_envelope = decay_rate > 0.0f ? peak_fe : peak_env;
     {
-        const uint32_t took = cycle_count() - t_start;
+        const uint32_t t_end = cycle_count();
+        const uint32_t took = t_end - t_start;
         load_last = took;
         if (took > load_peak) load_peak = took;
+        const uint32_t sec[4] = {t_ev - t_start, t_ctl - t_ev, t_vox - t_ctl, t_end - t_vox};
+        for (int k = 0; k < 4; k++)
+            if (sec[k] > sec_max[k]) sec_max[k] = sec[k];
     }
 }
 
@@ -1735,6 +1905,13 @@ int main(void) {
     uint8_t event[4], last_leds = 0xFF;
     uint32_t frame = 0, select_down_at = 0, settings_down_at = 0, last_diag = 0;
 
+#ifndef JT_HOST
+    {   /* paint the unused stack so that the report can say how much of it was ever touched */
+        volatile uint32_t *q = (volatile uint32_t *)&_ebss;
+        volatile uint32_t *top = (volatile uint32_t *)((uintptr_t)__builtin_frame_address(0) - 256u);
+        while (q < top) *q++ = 0xDEADBEEFu;
+    }
+#endif
     jt_init();
     jt_usb_init();
 #ifndef JT_HOST
@@ -1742,6 +1919,9 @@ int main(void) {
     *(volatile uint32_t *)0xE000EDFCu |= 1u << 24;      /* DEMCR.TRCENA */
     *(volatile uint32_t *)0xE0001004u = 0;               /* DWT_CYCCNT */
     *(volatile uint32_t *)0xE0001000u |= 1u;             /* DWT_CTRL.CYCCNTENA */
+    /* Flash prefetch on, which the SDK leaves off: about 5 % less time in the audio interrupt
+     * (measured on the synth). The instruction and data caches are on already. */
+    *(volatile uint32_t *)0x40022000u |= 1u << 8;
 #endif
     for (int i = 0; i < STEPS; i++) pattern[i] = REST_STEP;
     setup_load();
@@ -1792,12 +1972,20 @@ int main(void) {
             uint32_t acr = *(volatile uint32_t *)0x40022000u;
             uint8_t active = 0;
             for (int i = 0; i < VOICES; i++) active = (uint8_t)(active + (voices[i].amp.stage != 0));
-            uint8_t m[16] = {0xF0, 0x7D, 0x01, (uint8_t)((peak >> 7) & 0x7F), (uint8_t)(peak & 0x7F),
+            uint32_t sec[4];
+            for (int k = 0; k < 4; k++) { sec[k] = sec_max[k] / 100u; sec_max[k] = 0; }
+            uint32_t sfree = stack_free() / 16u;
+            uint8_t m[26] = {0xF0, 0x7D, 0x01, (uint8_t)((peak >> 7) & 0x7F), (uint8_t)(peak & 0x7F),
                              (uint8_t)((last >> 7) & 0x7F), (uint8_t)(last & 0x7F), active, shed,
                              (uint8_t)(preset_index & 0x7F), (uint8_t)((acr >> 28) & 0x7F),
                              (uint8_t)((acr >> 21) & 0x7F), (uint8_t)((acr >> 14) & 0x7F),
-                             (uint8_t)((acr >> 7) & 0x7F), (uint8_t)(acr & 0x7F), 0xF7};
-            jt_midi_send_sysex(m, 16);
+                             (uint8_t)((acr >> 7) & 0x7F), (uint8_t)(acr & 0x7F),
+                             (uint8_t)((sec[0] >> 7) & 0x7F), (uint8_t)(sec[0] & 0x7F),
+                             (uint8_t)((sec[1] >> 7) & 0x7F), (uint8_t)(sec[1] & 0x7F),
+                             (uint8_t)((sec[2] >> 7) & 0x7F), (uint8_t)(sec[2] & 0x7F),
+                             (uint8_t)((sec[3] >> 7) & 0x7F), (uint8_t)(sec[3] & 0x7F),
+                             (uint8_t)((sfree >> 7) & 0x7F), (uint8_t)(sfree & 0x7F), 0xF7};
+            jt_midi_send_sysex(m, 26);
         }
 #endif
 
