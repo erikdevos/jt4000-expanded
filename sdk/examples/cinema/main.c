@@ -4,7 +4,7 @@
  * SELECT sets how much. The display shows the value while you turn.
  *
  *   touch keys       play (PLAY page); choose a step (SEQ page)
- *   SELECT turn      previous / next preset (PLAY); pitch of the step (SEQ)
+ *   SELECT turn      previous / next preset of 96 (PLAY); pitch of the step (SEQ)
  *   SELECT press     tweaks back to the preset (PLAY); step on/off (SEQ)
  *   SELECT hold      under 1 s reset, 1 to 3 s save the tweaks for this preset, over 3 s factory
  *   OSC              tap: saw / square / triangle.   hold + turn: detune
@@ -13,11 +13,16 @@
  *   AMP              tap: PAD LEAD PLUCK SWELL HIT.  hold + turn: envelope time
  *   ARP              tap: latch (PLAY) or run/stop (SEQ).  hold + turn: reverb (PLAY) or tempo (SEQ)
  *   SETTINGS         tap: PLAY / SEQ page.           hold + turn: octave.  hold + key: preset in this bank of 16
- *                    hold 0.6 s alone: the menu (DRIVE DESTROY DELAY DLY TIME DLY FEED). Tap closes it. In it, SELECT turn sets the value, SELECT press the next item
+ *                    hold 0.6 s alone: the menu, 27 items: DRIVE DESTROY CRUSH DELAY DLY TIME DLY FEED
+ *                    DLY DARK TAPE CHORUS FLANGER PHASER TREMOLO SHIMMER LIMIT NOISE PWM SYNC DRIFT
+ *                    GLIDE GATE RING (these belong to the preset) and SCALE ROOT CHORD ARP ARP RATE ARP OCT
+ *                    (these are kept in the setup record). Tap closes it. In it, SELECT turn sets the
+ *                    value, SELECT press the next item, SELECT held half a second the previous one
  *   cutoff/resonance the analog filter, and the voice filters
  *   USB MIDI         notes, velocity, program change (preset), CC1 mod wheel, aftertouch
  *
- * The sequencer is empty and stopped at power-on. It plays with the current preset.
+ * The sequencer is empty and stopped at power-on. It plays with the current preset. The setup
+ * record keeps the scale, chord, arpeggio, tempo and sequence over power-off.
  */
 #include "jt4000.h"
 #include "jt_dsp.h"
@@ -26,11 +31,16 @@
 #define VOICES 8
 #define STEPS 16
 #define SEQ_OWNER 1000
+#define ARP_OWNER 1100
+#define KEY_OWNER(k, j) (200 + (j) * 16 + (k))      /* up to four notes per key: a chord */
 #define REST_STEP (-128)
-#define PRESETS 48              /* three banks of 16: SETTINGS + a key picks within the bank */
+#define FACTORY 80              /* five banks of 16 factory presets ... */
+#define PRESETS 96              /* ... and a sixth of 16 empty USER slots: SETTINGS + a key picks within a bank */
 #define BANK 16
-#define SAVE_TAG JT_TAG('C', 'N', '0', '4')
-#define SAVE_STRIDE 32          /* bytes of EEPROM per preset: 18 of patch + 8 of record header */
+#define SAVE_TAG JT_TAG('C', 'N', '0', '5')
+#define SAVE_STRIDE 48          /* bytes of EEPROM per preset: 32 of patch + 8 of record header, room to grow */
+#define SETUP_AT (PRESETS * SAVE_STRIDE)    /* one more record after the presets: scale, arp, tempo, sequence */
+#define SETUP_TAG JT_TAG('C', 'S', '0', '1')
 
 enum { WAVE_SAW, WAVE_SQUARE, WAVE_TRIANGLE, WAVES };
 enum { ENV_PAD, ENV_LEAD, ENV_PLUCK, ENV_SWELL, ENV_HIT, ENV_ORGAN, ENV_STAB, ENV_BOW, ENVS };
@@ -39,34 +49,57 @@ enum { ENV_PAD, ENV_LEAD, ENV_PLUCK, ENV_SWELL, ENV_HIT, ENV_ORGAN, ENV_STAB, EN
  *
  * The Prophet-600 that the Pro 800 copies has two oscillators a voice, a resonant low-pass
  * filter with its own envelope, and "poly-mod": that envelope also bends the pitch of
- * oscillator A. The last four fields reach for that: oscillator B at an interval (a fifth or
+ * oscillator A. The core fields reach for that: oscillator B at an interval (a fifth or
  * an octave up is what makes a pad sound open), a filter envelope that decays by itself
  * (percussive bass and pizzicato), and the pitch bend that rides on it (zaps, bells,
- * brass scoops). */
-typedef struct {
-    uint8_t wave, detune, sub, env, time;
-    uint8_t fenv_on, fenv_amt;      /* filter envelope, how far it opens */
-    uint8_t fdec;                   /* 0: the filter follows the amplitude; else it decays alone, 1 fast to 100 slow */
-    uint8_t pmod;                   /* poly-mod: pitch of oscillator A rides the decay. 50 none, over 50 starts sharp, under 50 starts flat. Needs fdec. */
-    uint8_t interval;               /* oscillator B in semitones above A, plus 12: 12 unison, 19 a fifth, 24 an octave */
-    uint8_t motion_on, motion;      /* vibrato and the slow filter breath */
-    uint8_t rev;                    /* reverb amount and length */
-    uint8_t drive;                  /* overdrive on every voice after its filter, 0 clean to 100 raw */
-    uint8_t destroy;                /* fold-back and hard clipping on every voice after its filter, 0 off to 100 wrecked */
-    uint8_t delay;                  /* echo level, 0 off */
-    uint8_t dtime;                  /* echo time, 60 ms to 250 ms */
+ * brass scoops). The effect fields come on top of that and are all 0 for "off". */
+#define CORE_FIELDS \
+    uint8_t wave, detune, sub, env, time; \
+    uint8_t fenv_on, fenv_amt;      /* filter envelope, how far it opens */ \
+    uint8_t fdec;                   /* 0: the filter follows the amplitude; else it decays alone, 1 fast to 100 slow */ \
+    uint8_t pmod;                   /* poly-mod: pitch of oscillator A rides the decay. 50 none, over 50 starts sharp, under 50 starts flat. Needs fdec. */ \
+    uint8_t interval;               /* oscillator B in semitones above A, plus 12: 12 unison, 19 a fifth, 24 an octave */ \
+    uint8_t motion_on, motion;      /* vibrato and the slow filter breath */ \
+    uint8_t rev;                    /* reverb amount and length */ \
+    uint8_t drive;                  /* overdrive on every voice after its filter, 0 clean to 100 raw */ \
+    uint8_t destroy;                /* fold-back and hard clipping on every voice after its filter, 0 off to 100 wrecked */ \
+    uint8_t delay;                  /* echo level, 0 off */ \
+    uint8_t dtime;                  /* echo time, 60 ms to 250 ms */ \
     uint8_t dfeed;                  /* echo feedback, 0 one repeat to 100 long */
-} patch_t;
+
+#define FX_FIELDS \
+    uint8_t dtone;                  /* echo darkness: a low-pass in the feedback, 0 bright */ \
+    uint8_t wobble;                 /* tape wow and flutter: slow pitch drift on every note and on the echo time */ \
+    uint8_t chorus;                 /* three-tap ensemble chorus */ \
+    uint8_t flange;                 /* short swept delay with feedback */ \
+    uint8_t phaser;                 /* four all-pass stages swept slowly */ \
+    uint8_t tremolo;                /* level wobble, locked to the tempo */ \
+    uint8_t crush;                  /* sample-rate and bit-depth reduction */ \
+    uint8_t shimmer;                /* octave-up grains of the signal fed into the reverb */ \
+    uint8_t limit;                  /* master limiter: a lower ceiling and some make-up gain */ \
+    uint8_t noise;                  /* noise mixed into every voice before its filter */ \
+    uint8_t pwm;                    /* pulse-width modulation of the square wave */ \
+    uint8_t sync;                   /* oscillator B hard-synced to A and swept up by the filter envelope */ \
+    uint8_t drift;                  /* slow random pitch and cutoff wander per voice */ \
+    uint8_t glide;                  /* portamento time */ \
+    uint8_t gate;                   /* a rhythmic gate that chops the sound in sixteenths of the tempo */ \
+    uint8_t ring;                   /* ring modulation by a sine a little over the last note's pitch: bells and metal */
+
+typedef struct { CORE_FIELDS } core_t;
+typedef struct { FX_FIELDS } fx_t;
+typedef struct { CORE_FIELDS FX_FIELDS } patch_t;
+_Static_assert(sizeof(patch_t) + 8 <= SAVE_STRIDE, "a patch and its record header must fit in one EEPROM slot");
 
 typedef struct {
     const char *name;               /* at most 8 characters: it is drawn 16 pixels high */
-    patch_t patch;
+    core_t core;
     int8_t bright;                  /* shifts the voice filters, in semitones of cutoff */
 } preset_t;
 
-/* Families, in order: PAD 1-6, STR 7-11, BRS 12-16, KEY 17-20, BAS 21-24, LED 25-27, FX 28-32, DRM 33-48.
+/* Families, in order: PAD 1-6, STR 7-11, BRS 12-16, KEY 17-20, BAS 21-24, LED 25-27, FX 28-32, DRM 33-48,
+ * CIN 49-64 (cinematic), RET 65-80 (retro 80s), USR 81-96 (your own sounds).
  * Written from what defines the Pro 800 and without hearing them on the synth: judge by ear. */
-static const preset_t PRESET[PRESETS] = {
+static const preset_t PRESET[FACTORY] = {
     /* name        wave           det sub env        time fe  fa  fd  pm  int mo  mm  rev drv dst dly dt  df  bright */
     {"WARM PAD", {WAVE_SQUARE, 50, 45, ENV_PAD, 50, 1, 40, 0, 50, 12, 1, 30, 60, 0, 0, 0, 0, 0}, 0},
     {"DAWN",     {WAVE_SAW, 60, 15, ENV_SWELL, 55, 1, 60, 0, 50, 12, 1, 20, 60, 0, 0, 0, 0, 0}, 6},
@@ -123,11 +156,111 @@ static const preset_t PRESET[PRESETS] = {
     {"NEON",     {WAVE_TRIANGLE, 20, 10, ENV_LEAD, 50, 1, 45, 0, 50, 12, 1, 55, 55, 0, 0, 55, 70, 55}, 5},
     {"DRIFT",    {WAVE_SQUARE,   50, 15, ENV_PAD, 60, 1, 30, 85, 47, 12, 1, 75, 65, 0, 0, 35, 60, 40}, -5},
     {"AFTERGLO", {WAVE_TRIANGLE, 55, 0, ENV_SWELL, 75, 1, 15, 0, 50, 12, 1, 45, 65, 0, 0, 50, 90, 55}, 1},
+
+    /* Bank 4, cinematic: hits and drops, tension, frozen and ghostly pads, choirs */
+    {"BRAAM",    {WAVE_SAW, 55, 70, ENV_HIT, 70, 1, 85, 25, 58, 19, 0, 50, 55, 45, 10, 20, 40, 30}, -4},
+    {"TRAILER",  {WAVE_SAW, 45, 60, ENV_LEAD, 75, 1, 80, 0, 50, 12, 1, 20, 65, 35, 0, 20, 60, 35}, -3},
+    {"DEEPHIT",  {WAVE_SQUARE, 10, 100, ENV_HIT, 85, 1, 90, 35, 72, 12, 0, 50, 75, 30, 25, 25, 70, 40}, -12},
+    {"SUBDROP",  {WAVE_TRIANGLE, 5, 100, ENV_HIT, 90, 1, 40, 60, 92, 12, 0, 50, 60, 15, 0, 0, 0, 0}, -14},
+    {"STING",    {WAVE_SQUARE, 30, 20, ENV_STAB, 50, 1, 90, 15, 60, 24, 0, 50, 60, 20, 0, 35, 55, 40}, 2},
+    {"TENSION",  {WAVE_SAW, 90, 0, ENV_SWELL, 95, 1, 100, 0, 50, 12, 1, 80, 60, 10, 0, 20, 60, 40}, -2},
+    {"WHISPER",  {WAVE_TRIANGLE, 20, 0, ENV_SWELL, 80, 1, 20, 0, 50, 12, 1, 60, 70, 0, 0, 40, 75, 50}, 6},
+    {"ICE PAD",  {WAVE_TRIANGLE, 40, 0, ENV_SWELL, 75, 1, 30, 0, 50, 24, 1, 45, 65, 0, 0, 30, 70, 45}, 8},
+    {"MONOLITH", {WAVE_SQUARE, 25, 100, ENV_SWELL, 80, 0, 20, 0, 50, 12, 1, 50, 55, 40, 15, 0, 0, 0}, -12},
+    {"FROZEN",   {WAVE_TRIANGLE, 55, 0, ENV_SWELL, 90, 1, 15, 0, 50, 12, 1, 70, 65, 0, 0, 45, 85, 55}, 5},
+    {"GHOSTS",   {WAVE_SQUARE, 80, 0, ENV_SWELL, 85, 1, 30, 0, 50, 14, 1, 75, 65, 0, 0, 40, 75, 50}, 0},
+    {"OBLIVION", {WAVE_SQUARE, 70, 40, ENV_SWELL, 85, 1, 50, 0, 50, 12, 1, 60, 70, 25, 0, 40, 80, 50}, -3},
+    {"CHOIR AH", {WAVE_TRIANGLE, 35, 0, ENV_BOW, 60, 1, 25, 0, 50, 12, 1, 55, 70, 0, 0, 25, 60, 35}, 4},
+    {"WINDS",    {WAVE_TRIANGLE, 10, 0, ENV_SWELL, 70, 1, 40, 0, 50, 12, 1, 85, 60, 0, 0, 20, 55, 30}, 3},
+    {"STRATOS",  {WAVE_SQUARE, 40, 15, ENV_PAD, 60, 1, 35, 0, 50, 12, 1, 40, 60, 0, 0, 30, 60, 35}, 1},
+    {"NOCTURNE", {WAVE_TRIANGLE, 15, 10, ENV_PLUCK, 75, 1, 35, 55, 52, 19, 1, 30, 65, 0, 0, 45, 70, 45}, 3},
+
+    /* Bank 5, retro: string machines, pulse leads, keys, flutes and bass lines */
+    {"PWM STR",  {WAVE_SQUARE, 30, 0, ENV_LEAD, 55, 1, 30, 0, 50, 12, 1, 30, 45, 0, 0, 0, 0, 0}, 5},
+    {"SOLINA",   {WAVE_SQUARE, 25, 0, ENV_PAD, 55, 1, 25, 0, 50, 12, 1, 25, 40, 0, 0, 0, 0, 0}, 6},
+    {"80S BRS",  {WAVE_SAW, 30, 20, ENV_LEAD, 40, 1, 85, 12, 44, 12, 1, 20, 35, 10, 0, 20, 40, 30}, 0},
+    {"SYNTHPOP", {WAVE_SQUARE, 35, 20, ENV_STAB, 45, 1, 60, 25, 50, 12, 0, 50, 40, 15, 0, 35, 50, 40}, 2},
+    {"SYNC LD",  {WAVE_SAW, 10, 10, ENV_LEAD, 30, 1, 70, 0, 50, 12, 1, 35, 35, 25, 0, 30, 45, 35}, 3},
+    {"PWM LEAD", {WAVE_SQUARE, 20, 15, ENV_LEAD, 30, 1, 55, 0, 50, 12, 1, 40, 35, 10, 0, 30, 45, 35}, 2},
+    {"CLAV",     {WAVE_SQUARE, 10, 10, ENV_PLUCK, 25, 1, 85, 8, 50, 12, 0, 50, 20, 20, 0, 0, 0, 0}, 6},
+    {"ORGAN",    {WAVE_SQUARE, 15, 40, ENV_ORGAN, 50, 0, 40, 0, 50, 24, 0, 50, 40, 5, 0, 0, 0, 0}, 2},
+    {"E-PIANO",  {WAVE_TRIANGLE, 15, 10, ENV_PLUCK, 55, 1, 50, 40, 52, 24, 0, 50, 40, 0, 0, 20, 45, 30}, 4},
+    {"VIBRAPH",  {WAVE_TRIANGLE, 5, 0, ENV_PLUCK, 70, 1, 35, 20, 50, 24, 0, 50, 55, 0, 0, 30, 55, 35}, 6},
+    {"FLUTE 70", {WAVE_TRIANGLE, 10, 0, ENV_BOW, 35, 1, 30, 0, 50, 12, 1, 55, 60, 0, 0, 30, 60, 35}, 6},
+    {"WHISTLE",  {WAVE_TRIANGLE, 5, 0, ENV_LEAD, 40, 1, 40, 0, 50, 12, 1, 70, 55, 0, 0, 35, 55, 40}, 8},
+    {"SYNTHWAV", {WAVE_SAW, 25, 70, ENV_STAB, 40, 1, 70, 22, 50, 12, 0, 50, 20, 25, 0, 25, 60, 30}, -6},
+    {"NEON BAS", {WAVE_SQUARE, 20, 60, ENV_PLUCK, 35, 1, 75, 15, 50, 12, 0, 50, 15, 20, 0, 0, 0, 0}, -4},
+    {"ARPKEYS",  {WAVE_TRIANGLE, 20, 0, ENV_PLUCK, 45, 1, 40, 30, 52, 19, 0, 50, 50, 0, 0, 50, 60, 45}, 4},
+    {"GALAXY",   {WAVE_SQUARE, 60, 10, ENV_LEAD, 60, 1, 45, 0, 50, 12, 1, 45, 60, 0, 0, 40, 70, 45}, 3},
+};
+
+/* Starting point of the 16 USER slots: a plain pad to build on. */
+static const core_t INIT_CORE = {WAVE_SQUARE, 40, 20, ENV_PAD, 50, 1, 40, 0, 50, 12, 1, 30, 40, 0, 0, 0, 0, 0};
+
+/* The effect fields of the factory presets, by preset number minus one; the rest are all 0. */
+static const fx_t PRESET_FX[FACTORY] = {
+    [0] = {.chorus = 25},                                                   /* WARM PAD */
+    [3] = {.wobble = 60, .dtone = 45, .chorus = 30, .crush = 14},           /* TAPE PAD */
+    [5] = {.shimmer = 30, .chorus = 30},                                    /* NEBULA */
+    [6] = {.chorus = 50, .drift = 15},                                      /* STRINGS */
+    [7] = {.noise = 15, .chorus = 20},                                      /* MELLOFLT */
+    [9] = {.chorus = 40, .drift = 20},                                      /* VIOLINS */
+    [17] = {.ring = 30},                                                    /* BELL */
+    [18] = {.chorus = 60, .pwm = 25},                                       /* JUNOKEYS */
+    [23] = {.chorus = 30, .drift = 40, .limit = 40},                        /* REESE */
+    [24] = {.glide = 12},                                                   /* SAWLEAD */
+    [25] = {.pwm = 40, .glide = 10},                                        /* SQRLEAD */
+    [26] = {.glide = 15},                                                   /* SOLO 5TH */
+    [27] = {.drift = 50, .wobble = 25},                                     /* DRONE */
+    [28] = {.noise = 25, .phaser = 40},                                     /* RISER */
+    [31] = {.shimmer = 60, .chorus = 35},                                   /* SHIMMER */
+    [33] = {.wobble = 70, .dtone = 50, .chorus = 30},                       /* TAPE SEA */
+    [35] = {.shimmer = 35},                                                 /* MOONLIT */
+    [37] = {.chorus = 40, .noise = 8},                                      /* CHOIR 80 */
+    [39] = {.dtone = 55, .wobble = 30},                                     /* FADEOUT */
+    [40] = {.shimmer = 55, .chorus = 30},                                   /* MIRAGE */
+    [42] = {.chorus = 45, .wobble = 20},                                    /* DREAMKEY */
+    [43] = {.phaser = 35, .chorus = 35},                                    /* SLOWDIVE */
+    [46] = {.drift = 60, .wobble = 40, .chorus = 30},                       /* DRIFT */
+    [47] = {.shimmer = 40, .chorus = 35, .dtone = 30},                      /* AFTERGLO */
+    [48] = {.chorus = 25, .limit = 40, .drift = 30},                        /* BRAAM */
+    [49] = {.chorus = 30, .limit = 50, .drift = 25},                        /* TRAILER */
+    [50] = {.limit = 60},                                                   /* DEEPHIT */
+    [51] = {.limit = 50},                                                   /* SUBDROP */
+    [52] = {.chorus = 20, .limit = 30, .ring = 30},                        /* STING */
+    [53] = {.noise = 12, .phaser = 35, .drift = 50, .chorus = 20, .gate = 40}, /* TENSION */
+    [54] = {.noise = 45, .chorus = 30, .shimmer = 20, .drift = 40},         /* WHISPER */
+    [55] = {.shimmer = 45, .chorus = 35},                                   /* ICE PAD */
+    [56] = {.limit = 50, .drift = 40, .wobble = 20},                        /* MONOLITH */
+    [57] = {.shimmer = 70, .dtone = 40, .chorus = 40},                      /* FROZEN */
+    [58] = {.noise = 25, .phaser = 50, .pwm = 60, .drift = 60, .wobble = 30, .ring = 20}, /* GHOSTS */
+    [59] = {.shimmer = 35, .chorus = 50, .limit = 40, .flange = 20, .pwm = 50}, /* OBLIVION */
+    [60] = {.noise = 8, .chorus = 45},                                      /* CHOIR AH */
+    [61] = {.noise = 60, .drift = 60, .phaser = 30},                        /* WINDS */
+    [62] = {.pwm = 65, .chorus = 55},                                       /* STRATOS */
+    [63] = {.chorus = 30, .dtone = 35, .tremolo = 25},                      /* NOCTURNE */
+    [64] = {.pwm = 70, .chorus = 60, .drift = 20},                          /* PWM STR */
+    [65] = {.chorus = 75, .phaser = 30, .wobble = 15},                      /* SOLINA */
+    [66] = {.chorus = 30},                                                  /* 80S BRS */
+    [67] = {.chorus = 35},                                                  /* SYNTHPOP */
+    [68] = {.sync = 70, .glide = 15},                                       /* SYNC LD */
+    [69] = {.pwm = 60, .chorus = 40, .glide = 10},                          /* PWM LEAD */
+    [70] = {.pwm = 30},                                                     /* CLAV */
+    [71] = {.tremolo = 40, .phaser = 35, .chorus = 25},                     /* ORGAN */
+    [72] = {.tremolo = 30, .chorus = 40},                                   /* E-PIANO */
+    [73] = {.tremolo = 70, .ring = 20},                                     /* VIBRAPH */
+    [74] = {.noise = 18, .glide = 10},                                      /* FLUTE 70 */
+    [75] = {.noise = 5, .glide = 30},                                       /* WHISTLE */
+    [76] = {.chorus = 20, .limit = 30},                                     /* SYNTHWAV */
+    [77] = {.pwm = 50, .glide = 20},                                        /* NEON BAS */
+    [78] = {.chorus = 30},                                                  /* ARPKEYS */
+    [79] = {.pwm = 50, .chorus = 50, .phaser = 30, .shimmer = 25, .drift = 30}, /* GALAXY */
 };
 
 static const char *family(int preset) {
     return preset < 6 ? "PAD" : preset < 11 ? "STR" : preset < 16 ? "BRS" : preset < 20 ? "KEY" :
-        preset < 24 ? "BAS" : preset < 27 ? "LED" : preset < 32 ? "FX " : "DRM";
+        preset < 24 ? "BAS" : preset < 27 ? "LED" : preset < 32 ? "FX " : preset < 48 ? "DRM" :
+        preset < 64 ? "CIN" : preset < 80 ? "RET" : "USR";
 }
 
 static const struct { const char *name; float attack, decay, sustain, release; } ENV[ENVS] = {
@@ -146,6 +279,7 @@ typedef struct {
     jt_env_t amp;
     jt_svf_t filter;
     float note, target, velocity, glide, pressure;
+    float drift_p, drift_c, pw;         /* wander in pitch and cutoff, pulse width */
     float detune_mul, filter_offset, env_scale;
     uint32_t age, held_samples;
     int16_t owner;
@@ -157,10 +291,39 @@ static jt_lfo_t filter_lfo;
 static jt_reverb_t reverb;
 #define DELAY_LEN 4096          /* 16 kHz: 256 ms in 8 KiB */
 static int16_t delay_line[DELAY_LEN];
+static int16_t chorus_buf[1024];            /* 32 ms at 32 kHz */
+static int16_t flange_buf[512];             /* 16 ms */
+static uint32_t chorus_w, flange_w;         /* write positions of the two rings */
+static jt_tape_t shim_tape;                 /* the echo line again, read by the shimmer grains */
+static jt_grains_t grains;
+static float lim_env, lim_th = 1.0f, lim_makeup = 1.0f;
+
+/* A delay ring read with linear interpolation: the effects call it up to four times a sample,
+ * so it is written out here without the SDK tape's range checks. The result is in 16-bit units. */
+static inline float ring_read(const int16_t *buf, uint32_t w, uint32_t mask, float delay) {
+    uint32_t whole = (uint32_t)delay;
+    float frac = delay - (float)whole;
+    uint32_t i = (w - whole) & mask;
+    float a = (float)buf[i], b = (float)buf[(i - 1) & mask];
+    return a + (b - a) * frac;
+}
+
+static inline int16_t ring_sample(float x) {
+    x *= 30000.0f;
+    return (int16_t)(x > 32767.0f ? 32767.0f : x < -32768.0f ? -32768.0f : x);
+}
+
+/* The master limiter: when the level passes the ceiling, the gain follows it down quickly and
+ * comes back slowly. The output stage's soft clip catches what gets through before it reacts. */
+static float limit_sample(float x) {
+    float ax = x < 0.0f ? -x : x;
+    lim_env += (ax - lim_env) * (ax > lim_env ? 0.25f : 0.0004f);
+    float g = lim_env > lim_th ? lim_th / lim_env : 1.0f;
+    return x * g * lim_makeup;
+}
 
 static patch_t patch;                       /* what is playing: a preset plus tweaks */
-static patch_t saved[PRESETS];              /* tweaks kept in the EEPROM, per preset */
-static uint8_t has_saved[PRESETS];
+static patch_t base;                        /* the preset as stored: the factory sound or its saved tweaks */
 static volatile int32_t bright_offset;
 static volatile float rev_mix = 0.55f;
 static volatile uint32_t audio_samples;     /* the clock: every timeout counts these */
@@ -178,6 +341,11 @@ static volatile uint32_t resonance_control = 260;
 static volatile uint32_t mod_wheel;
 static volatile uint32_t channel_pressure;
 static uint32_t voice_age;
+/* Playing settings that belong to you and not to a preset. They live in the setup record. */
+static uint8_t g_scale, g_root, g_chord, g_arp, g_arp_rate = 1, g_arp_oct;     /* the rate starts at 1/16 */
+static volatile uint16_t arp_mask;      /* the keys the arpeggiator plays: held, or latched */
+static int key_note[JT_KEYBOARD_KEYS];  /* the note each key started; for a chord, its lowest */
+static float last_note = -1.0f;         /* the note GLIDE slides from */
 static uint32_t voice_cursor;
 
 /* MIDI the audio interrupt wants sent: the main loop sends it. */
@@ -265,7 +433,12 @@ static void note_on(int note, int velocity, int owner) {
     voice_t *v = &voices[best];
     int glide = v->owner >= 0 && v->amp.stage != 0;
     v->target = (float)note;
-    if (glide) v->glide = 0.12f;
+    if (patch.glide && last_note >= 0.0f) {
+        /* portamento: 15 ms at 1 to 1.5 s at 100; the voice moves once per 2 ms block */
+        float coef = 2.0f / (15.0f * jt_exp2((float)patch.glide * 0.0664f));
+        v->note = last_note;
+        v->glide = coef > 1.0f ? 1.0f : coef;
+    } else if (glide) v->glide = 0.12f;
     else {
         v->note = v->target;
         v->glide = 1.0f;
@@ -276,6 +449,7 @@ static void note_on(int note, int velocity, int owner) {
     v->age = ++voice_age;
     v->held_samples = 0;
     voice_cursor = ((uint32_t)best + 1u) & (VOICES - 1);
+    last_note = (float)note;
     v->filter.s1 = 0.0f;
     v->filter.s2 = 0.0f;
     jt_env_gate(&v->amp, true);
@@ -311,23 +485,109 @@ static void start_step(int step) {
     sequence_midi_note = note;
 }
 
+/* The arpeggiator runs in the audio interrupt on the sequencer's clock (a 16th note is one
+ * sequencer step). It plays the keys in arp_mask, lowest first, over one to three octaves. */
+#define GATE_PATTERN 0xAD6Du    /* sixteen steps, lowest bit first: x.xx.xx.x.xx.x.x */
+static const uint8_t ARP_NUM[4] = {2, 1, 1, 2}, ARP_DEN[4] = {1, 1, 2, 3};     /* 1/8, 1/16, 1/32, 1/16 triplet */
+static uint32_t arp_count, arp_open;
+static int arp_index, arp_dir = 1, arp_midi_note = -1, arp_fresh = 1;
+
+static void arp_release(void) {
+    if (!arp_open) return;
+    note_off(ARP_OWNER);
+    queue_midi(0x80, (uint8_t)arp_midi_note, 0);
+    arp_open = 0;
+}
+
+static void arp_start(void) {
+    int notes[48], count = 0;
+    for (int o = 0; o <= g_arp_oct; o++) {
+        for (int k = 0; k < JT_KEYBOARD_KEYS; k++) {
+            if (!(arp_mask & JT_KEYBOARD_BIT(k))) continue;
+            int note = key_note[k] + 12 * o;
+            notes[count++] = note > 127 ? 127 : note;
+        }
+    }
+    if (!count) return;
+    if (arp_fresh) {                        /* a new gesture starts at the bottom, or the top for DOWN */
+        arp_index = g_arp == 2 ? count : -1;
+        arp_dir = 1;
+        arp_fresh = 0;
+    }
+    if (g_arp == 1) {
+        arp_index = (arp_index + 1) % count;
+    } else if (g_arp == 2) {
+        arp_index = (arp_index + count - 1) % count;
+    } else if (g_arp == 3) {
+        if (count < 2) {
+            arp_index = 0;
+        } else {
+            arp_index += arp_dir;
+            if (arp_index >= count) {
+                arp_dir = -1;
+                arp_index = count - 2;
+            } else if (arp_index < 0) {
+                arp_dir = 1;
+                arp_index = 1;
+            }
+        }
+    } else {
+        arp_index = (int)((jt_rand() * 0.5f + 0.5f) * (float)count) % count;
+    }
+    if (arp_index < 0) arp_index = 0;
+    int note = notes[arp_index % count];
+    note_on(note, 100, ARP_OWNER);
+    queue_midi(0x90, (uint8_t)note, 100);
+    arp_midi_note = note;
+    arp_open = 1;
+}
+
+/* A pulse wave whose width can move: the SDK's square is always half and half. The same
+ * polyBLEP rounding of the two steps as the SDK uses, and the average taken out again. */
+static float blep_edge(float t, float dt) {
+    if (t < dt) { t /= dt; return t + t - t * t - 1.0f; }
+    if (t > 1.0f - dt) { t = (t - 1.0f) / dt; return t * t + t + t + 1.0f; }
+    return 0.0f;
+}
+
+static float pulse_next(jt_osc_t *o, float w) {
+    float p = o->phase, dt = o->inc;
+    float p2 = p - w;
+    if (p2 < 0.0f) p2 += 1.0f;
+    float y = (p < w ? 1.0f : -1.0f) + blep_edge(p, dt) - blep_edge(p2, dt) - (2.0f * w - 1.0f);
+    p += dt;
+    if (p >= 1.0f) p -= 1.0f;
+    o->phase = p;
+    return y;
+}
+
 static void render(int16_t *out, int n) {
     static uint32_t sample_in_step, step_index = STEPS - 1;
     static uint32_t sequence_note_active;
     static uint32_t reverb_phase;
     static float reverb_now, reverb_prev, half_sample, half_dry;
     static uint32_t delay_pos;
-    static float delay_out;
+    static float delay_out, delay_lp, dly_mod;
+    static float pwm_phase;
+    static float chorus_phase, flange_phase, phaser_phase, trem_phase, wow_phase, flutter_phase;
+    static float chorus_d[3], flange_d, trem_g = 1.0f, gate_g = 1.0f, gate_pos, ring_phase;
+    static float ap_x[4], ap_y[4], ph_last;
+    static float crush_held;
+    static uint32_t crush_count;
 
     audio_samples += (uint32_t)n;
     uint32_t step_samples = (uint32_t)(JT_SAMPLE_RATE * 15u) / tempo;
     if (step_samples < 1) step_samples = 1;
+    uint32_t arp_step = step_samples * ARP_NUM[g_arp_rate & 3] / ARP_DEN[g_arp_rate & 3];
+    if (arp_step < 2) arp_step = 2;
+    uint32_t arp_gate = arp_step * 6u / 10u;
 
     float detune = (float)patch.detune * 0.000076f;
     float sub_gain = (float)patch.sub * 0.0032f;
     float motion = patch.motion_on ? (float)patch.motion * 0.01f : 0.0f;
     float filter_env = patch.fenv_on ? (float)patch.fenv_amt * 0.4f : 0.0f;
     float mix_rev = rev_mix;
+    if (patch.shimmer && mix_rev < 0.3f) mix_rev = 0.3f;      /* the shimmer is heard through the reverb */
     float base_cut = 38.0f + (float)cutoff_control * 0.072f + (float)bright_offset;
     float resonance = (float)resonance_control * (0.85f / 1000.0f);
     float mod = (float)mod_wheel * (1.0f / 127.0f);
@@ -351,6 +611,101 @@ static void render(int16_t *out, int n) {
     float delay_feed = (float)patch.dfeed * 0.0078f;
     uint32_t delay_samples = 960u + (uint32_t)patch.dtime * 30u;
 
+    /* The effects that sit on the summed voices. Each LFO moves once a block and the values
+     * that matter are ramped across the block, so nothing steps. */
+    float block_s = (float)n / SR;
+    float crush_amt = (float)patch.crush * 0.01f;
+    float chorus_amt = (float)patch.chorus * 0.01f;
+    float flange_amt = (float)patch.flange * 0.01f;
+    float phaser_amt = (float)patch.phaser * 0.01f;
+    float trem_depth = (float)patch.tremolo * 0.008f;
+    float shimmer_amt = (float)patch.shimmer * 0.01f;
+    float wobble_amt = (float)patch.wobble * 0.01f;
+    float tone_coef = patch.dtone ? jt_exp2(-(float)patch.dtone * 0.033f) : 1.0f;
+    float crush_levels = jt_exp2(12.0f - (float)patch.crush * 0.07f);
+    uint32_t crush_hold = 1u + (uint32_t)((float)patch.crush * 0.08f);
+    float chorus_step[3] = {0, 0, 0}, flange_step = 0.0f, trem_step = 0.0f, ph_a = 0.0f;
+    float ring_amt = (float)patch.ring * 0.01f;
+    float ring_inc = ring_amt > 0.0f ? jt_note_hz(last_note >= 0.0f ? last_note : 60.0f) * 1.4142f / SR : 0.0f;
+    float gate_depth = (float)patch.gate * 0.0095f, gate_target = 1.0f;
+    if (gate_depth > 0.0f) {
+        /* sixteenths of the tempo: tempo / 15 a second. A fixed rhythm; the steps that are off
+         * drop to 1 - depth, and the gain glides there in about 3 ms so nothing clicks. */
+        gate_pos += (float)tempo * (1.0f / 15.0f) * block_s;
+        if (gate_pos >= 16.0f) gate_pos -= 16.0f;
+        gate_target = (GATE_PATTERN >> (int)gate_pos) & 1 ? 1.0f : 1.0f - gate_depth;
+    } else {
+        gate_g = 1.0f;
+    }
+    float dly_mod_target = 0.0f, pitch_wobble = 0.0f;
+    float drift_amt = (float)patch.drift * 0.01f;
+    float sync_amt = (float)patch.sync * 0.01f;
+    float pwm_amt = (float)patch.pwm * 0.01f;
+    float noise_gain = (float)patch.noise * 0.006f;
+    int drive_on = patch.drive != 0, destroy_on = patch.destroy != 0;
+    int pulse_on = patch.pwm && patch.wave == WAVE_SQUARE;
+    if (pulse_on) {
+        pwm_phase += 0.4f * jt_exp2(((float)patch.motion - 50.0f) * 0.02f) * block_s;
+        if (pwm_phase >= 1.0f) pwm_phase -= 1.0f;
+    }
+    if (chorus_amt > 0.0f) {
+        chorus_phase += 0.55f * block_s;
+        if (chorus_phase >= 1.0f) chorus_phase -= 1.0f;
+        float depth = 30.0f + 110.0f * chorus_amt;
+        for (int k = 0; k < 3; k++) {
+            float ph = chorus_phase + (float)k * (1.0f / 3.0f);
+            if (ph >= 1.0f) ph -= 1.0f;
+            float target = 400.0f + depth * jt_sin(ph);
+            if (chorus_d[k] == 0.0f) chorus_d[k] = target;
+            chorus_step[k] = (target - chorus_d[k]) * (1.0f / (float)n);
+        }
+    } else {
+        chorus_d[0] = chorus_d[1] = chorus_d[2] = 0.0f;     /* the next switch-on starts at its own delay */
+    }
+    if (flange_amt > 0.0f) {
+        flange_phase += 0.27f * block_s;
+        if (flange_phase >= 1.0f) flange_phase -= 1.0f;
+        float target = 20.0f + (0.5f + 0.5f * jt_sin(flange_phase)) * 100.0f;
+        if (flange_d == 0.0f) flange_d = target;
+        flange_step = (target - flange_d) * (1.0f / (float)n);
+    } else {
+        flange_d = 0.0f;
+    }
+    if (phaser_amt > 0.0f) {
+        phaser_phase += 0.18f * block_s;
+        if (phaser_phase >= 1.0f) phaser_phase -= 1.0f;
+        float hz = 250.0f * jt_exp2(1.6f + 1.6f * jt_sin(phaser_phase));     /* 250 Hz to 2.3 kHz */
+        float w = 3.14159f * hz / SR;
+        ph_a = (1.0f - w) / (1.0f + w);
+    } else {
+        ap_x[0] = ap_x[1] = ap_x[2] = ap_x[3] = ap_y[0] = ap_y[1] = ap_y[2] = ap_y[3] = ph_last = 0.0f;
+    }
+    if (trem_depth > 0.0f) {
+        trem_phase += (float)tempo * (1.0f / 30.0f) * block_s;              /* eighth notes */
+        if (trem_phase >= 1.0f) trem_phase -= 1.0f;
+        float target = 1.0f - trem_depth * (0.5f + 0.5f * jt_sin(trem_phase));
+        trem_step = (target - trem_g) * (1.0f / (float)n);
+    } else {
+        trem_g = 1.0f;
+    }
+    if (wobble_amt > 0.0f) {
+        wow_phase += 0.55f * block_s;
+        if (wow_phase >= 1.0f) wow_phase -= 1.0f;
+        flutter_phase += 6.3f * block_s;
+        if (flutter_phase >= 1.0f) flutter_phase -= 1.0f;
+        float wow = jt_sin(wow_phase), flutter = jt_sin(flutter_phase);
+        pitch_wobble = wobble_amt * (0.07f * wow + 0.012f * flutter);        /* semitones: about 7 cents at most */
+        dly_mod_target = wobble_amt * (24.0f * wow + 2.5f * flutter);        /* samples at 16 kHz */
+    }
+    int limit_on = patch.limit != 0;
+    if (limit_on) {
+        lim_th = 0.9f - (float)patch.limit * 0.0065f;
+        lim_makeup = 1.0f + (float)patch.limit * 0.007f;
+    } else {
+        lim_th = 1.0f;
+        lim_makeup = 1.0f;
+    }
+
     for (int v = 0; v < VOICES; v++) {
         voice_t *voice = &voices[v];
         voice->note += (voice->target - voice->note) * voice->glide;
@@ -370,17 +725,27 @@ static void render(int16_t *out, int n) {
             bend = decay * poly_mod;
             if (shape > peak_fe) peak_fe = shape;
         }
-        float pitch = voice->note + vibrato;
+        if (drift_amt > 0.0f) {
+            voice->drift_p += (jt_rand() - voice->drift_p) * 0.0008f;
+            voice->drift_c += (jt_rand() - voice->drift_c) * 0.0008f;
+        }
+        if (pulse_on) {
+            float ph = pwm_phase + (float)v * 0.125f;
+            if (ph >= 1.0f) ph -= 1.0f;
+            voice->pw = 0.5f + 0.4f * pwm_amt * jt_sin(ph);
+        }
+        float pitch = voice->note + vibrato + pitch_wobble + voice->drift_p * drift_amt * 12.0f;
         float spread = detune * voice->detune_mul;
+        float sweep = sync_amt > 0.0f ? sync_amt * (4.0f + 26.0f * shape) : 0.0f;
         jt_osc_hz(&voice->osc[0], jt_note_hz(pitch + bend) * (1.0f - spread), SR);
-        jt_osc_hz(&voice->osc[1], jt_note_hz(pitch + interval) * (1.0f + spread), SR);
+        jt_osc_hz(&voice->osc[1], jt_note_hz(pitch + interval + sweep) * (1.0f + spread), SR);
         jt_osc_hz(&voice->osc[2], jt_note_hz(pitch) * 0.5f, SR);
         float env = shape * filter_env;
         float velocity_open = (voice->velocity - 0.5f) * 18.0f;
         float key_track = (voice->note - 60.0f) * 0.45f;
         float wheel_open = mod * 22.0f + pressure * 10.0f;
         float cutoff = base_cut + key_track + velocity_open + voice->filter_offset +
-            breath + env + wheel_open;
+            breath + env + wheel_open + voice->drift_c * drift_amt * 20.0f;
         jt_svf_set(&voice->filter, jt_note_hz(cutoff), resonance, SR);
     }
 
@@ -406,6 +771,20 @@ static void render(int16_t *out, int n) {
             sequence_note_active = (uint32_t)step_active((int)step_index);
         }
 
+        if (g_arp && arp_mask) {
+            if (++arp_count >= arp_step) {
+                arp_count = 0;
+                arp_release();
+                arp_start();
+            } else if (arp_open && arp_count >= arp_gate) {
+                arp_release();
+            }
+        } else {
+            arp_release();
+            arp_count = arp_step;           /* the first note of the next gesture starts at once */
+            arp_fresh = 1;
+        }
+
         uint32_t gate_samples = step_samples * 72u / 100u;
         if (sequence_note_active && sample_in_step >= gate_samples) {
             sequence_note_off();
@@ -417,29 +796,44 @@ static void render(int16_t *out, int n) {
             voice_t *voice = &voices[v];
             float env = jt_env_next(&voice->amp);
             if (env > peak_env) peak_env = env;
+            if (voice->amp.stage == 3 && env < 0.0015f) {
+                /* A release this quiet (under -56 dB) is inaudible: free the voice now instead of at
+                 * -70 dB, which with a long release is seconds later and keeps eight voices busy. */
+                voice->amp.level = 0.0f;
+                voice->amp.stage = 0;
+            }
             if (voice->owner >= 0) voice->held_samples++;
             if (voice->amp.stage == 0) continue;
 
-            float a = jt_osc_next(&voice->osc[0]);
-            float b = jt_osc_next(&voice->osc[1]);
+            float a, b;
+            float before = voice->osc[0].phase;
+            if (pulse_on) a = pulse_next(&voice->osc[0], voice->pw);
+            else a = jt_osc_next(&voice->osc[0]);
+            if (sync_amt > 0.0f && voice->osc[0].phase < before) {
+                /* A wrapped: restart B where it would be that far into its own cycle */
+                float ph = voice->osc[0].phase * (voice->osc[1].inc / voice->osc[0].inc);
+                voice->osc[1].phase = ph - (float)(int)ph;
+            }
+            if (pulse_on) b = pulse_next(&voice->osc[1], 1.0f - voice->pw);
+            else b = jt_osc_next(&voice->osc[1]);
             float sub = jt_osc_next(&voice->osc[2]);
-            float wave = jt_softclip((a + b) * 0.62f + sub * sub_gain);
+            float wave = jt_softclip((a + b) * 0.62f + sub * sub_gain + (noise_gain > 0.0f ? jt_rand() * noise_gain : 0.0f));
             float level = 0.16f + 0.84f * voice->velocity * voice->velocity;
             float filtered = jt_svf_next(&voice->filter, wave);
             /* Drive and destroy come after the voice filter. Before it, the cutoff took the new
              * harmonics away again and the effect was barely audible. The knob's analog filter
              * still follows, so the cutoff knob tames the buzz. */
-            if (patch.drive || patch.destroy) {
+            if (drive_on || destroy_on) {
                 float x = filtered * 2.0f;
-                if (patch.drive)
+                if (drive_on)
                     x = (jt_softclip(x * drive_in + drive_bias) - drive_dc) * drive_out;
-                if (patch.destroy) {
+                if (destroy_on) {
                     /* A wavefolder: a triangle of period 4 that folds the signal back each
                      * time it passes +-1, so a lot of gain makes many folds and harmonics
                      * that are not harmonic. A hard clip on top makes it squarer. */
                     float t = x * destroy_in * 0.25f + 64.25f;
                     float f = t - (float)(int)t;
-                    x = (f < 0.5f ? f * 4.0f - 1.0f : 3.0f - f * 4.0f) * 1.6f;
+                    x = (1.0f - __builtin_fabsf(f * 4.0f - 2.0f)) * 1.6f;       /* the same triangle without a branch */
                     if (x > 1.0f) x = 1.0f;
                     else if (x < -1.0f) x = -1.0f;
                     x *= destroy_out;
@@ -450,24 +844,94 @@ static void render(int16_t *out, int n) {
         }
 
         float dry = mix * 0.24f;
+        if (patch.crush) {
+            if (++crush_count >= crush_hold) {
+                crush_count = 0;
+                float q = dry * crush_levels;
+                crush_held = (float)(int)(q + (q >= 0.0f ? 0.5f : -0.5f)) / crush_levels;
+            }
+            dry = dry + (crush_held - dry) * (0.4f + 0.6f * crush_amt);
+        }
+        if (ring_amt > 0.0f) {
+            ring_phase += ring_inc;
+            if (ring_phase >= 1.0f) ring_phase -= 1.0f;
+            dry = dry * (1.0f - 0.6f * ring_amt) + dry * jt_sin(ring_phase) * (0.9f * ring_amt);
+        }
+        if (phaser_amt > 0.0f) {
+            float v = dry + ph_last * (0.55f * phaser_amt);
+            for (int k = 0; k < 4; k++) {
+                float y = ph_a * v + ap_x[k] - ph_a * ap_y[k];
+                ap_x[k] = v;
+                ap_y[k] = y;
+                v = y;
+            }
+            ph_last = v;
+            dry = dry * (1.0f - 0.5f * phaser_amt) + v * (0.5f * phaser_amt);
+        }
+        if (flange_amt > 0.0f) {
+            flange_d += flange_step;
+            float d = ring_read(flange_buf, flange_w, 511, flange_d) * (1.0f / 30000.0f);
+            flange_buf[flange_w] = ring_sample(dry + d * (0.55f * flange_amt));
+            flange_w = (flange_w + 1) & 511;
+            dry += d * (0.7f * flange_amt);
+        }
+        if (chorus_amt > 0.0f) {
+            chorus_buf[chorus_w] = ring_sample(dry);
+            chorus_w = (chorus_w + 1) & 1023;
+            chorus_d[0] += chorus_step[0];
+            chorus_d[1] += chorus_step[1];
+            chorus_d[2] += chorus_step[2];
+            float taps = ring_read(chorus_buf, chorus_w, 1023, chorus_d[0]) +
+                         ring_read(chorus_buf, chorus_w, 1023, chorus_d[1]) +
+                         ring_read(chorus_buf, chorus_w, 1023, chorus_d[2]);
+            dry = dry * (1.0f - 0.35f * chorus_amt) + taps * (0.25f * chorus_amt / 30000.0f);
+        }
+        if (trem_depth > 0.0f) {
+            trem_g += trem_step;
+            dry *= trem_g;
+        }
+
+        if (gate_depth > 0.0f) {
+            gate_g += (gate_target - gate_g) * 0.01f;
+            dry *= gate_g;
+        }
+
         float wet = dry + delay_out * delay_mix;
         if (reverb_phase == 0) {
             half_sample = wet;
             half_dry = dry;
-            out[i] = (int16_t)(jt_softclip(wet + reverb_prev * mix_rev) * 30000.0f);
+            float x = wet + reverb_prev * mix_rev;
+            out[i] = (int16_t)(jt_softclip(limit_on ? limit_sample(x) : x) * 30000.0f);
             reverb_phase = 1;
         } else {
             /* Echo and reverb both run at 16 kHz. The echo is fed back through the clipper
-             * so that it saturates instead of running away, and the reverb hears it too. */
+             * so that it saturates instead of running away, and the reverb hears it too.
+             * Tape wobble moves the read point a fraction of a sample at a time; DLY DARK is a
+             * low-pass in the feedback; the shimmer is octave-up grains of the echo line. */
             float input = 0.5f * (half_sample + wet);
-            uint32_t read = delay_pos + DELAY_LEN - delay_samples;
-            if (read >= DELAY_LEN) read -= DELAY_LEN;
-            delay_out = (float)delay_line[read] * (1.0f / 32768.0f);
-            delay_line[delay_pos] = (int16_t)(jt_softclip(0.5f * (half_dry + dry) + delay_out * delay_feed) * 32000.0f);
+            dly_mod += (dly_mod_target - dly_mod) * 0.05f;
+            float back = (float)delay_samples + dly_mod;
+            uint32_t whole = (uint32_t)back;
+            float frac = back - (float)whole;
+            uint32_t r0 = (delay_pos + DELAY_LEN - whole) & (DELAY_LEN - 1);
+            float da = (float)delay_line[r0], db = (float)delay_line[(r0 - 1) & (DELAY_LEN - 1)];
+            float raw = (da + (db - da) * frac) * (1.0f / 32768.0f);
+            if (tone_coef < 1.0f) {
+                delay_lp += (raw - delay_lp) * tone_coef;
+                raw = delay_lp;
+            }
+            delay_out = raw;
+            float shim = 0.0f;
+            if (shimmer_amt > 0.0f) {
+                shim_tape.w = delay_pos;
+                shim = jt_grains_next(&grains, &shim_tape) * shimmer_amt;
+            }
+            delay_line[delay_pos] = (int16_t)(jt_softclip(0.5f * (half_dry + dry) + delay_out * delay_feed + shim * 0.25f) * 32000.0f);
             if (++delay_pos >= DELAY_LEN) delay_pos = 0;
             reverb_prev = reverb_now;
-            reverb_now = jt_reverb_next(&reverb, input);
-            out[i] = (int16_t)(jt_softclip(wet + reverb_prev * mix_rev) * 30000.0f);
+            reverb_now = jt_reverb_next(&reverb, input + shim * 1.2f);
+            float x = wet + reverb_prev * mix_rev;
+            out[i] = (int16_t)(jt_softclip(limit_on ? limit_sample(x) : x) * 30000.0f);
             reverb_phase = 0;
         }
     }
@@ -597,16 +1061,25 @@ static void draw_piano(uint16_t lit) {
 }
 
 static int patch_differs(const patch_t *a, const patch_t *b) {
-    return a->wave != b->wave || a->detune != b->detune || a->sub != b->sub ||
-        a->env != b->env || a->time != b->time || a->fenv_on != b->fenv_on ||
-        a->fenv_amt != b->fenv_amt || a->fdec != b->fdec || a->pmod != b->pmod ||
-        a->interval != b->interval || a->motion_on != b->motion_on ||
-        a->motion != b->motion || a->rev != b->rev || a->drive != b->drive ||
-        a->destroy != b->destroy || a->delay != b->delay || a->dtime != b->dtime || a->dfeed != b->dfeed;
+    const uint8_t *x = (const uint8_t *)a, *y = (const uint8_t *)b;
+    for (unsigned i = 0; i < sizeof(patch_t); i++)
+        if (x[i] != y[i]) return 1;
+    return 0;
 }
 
-static const patch_t *base_patch(int preset, int use_saved) {
-    return use_saved && has_saved[preset] ? &saved[preset] : &PRESET[preset].patch;
+static void preset_name(int preset, char *out) {
+    const char *name = preset < FACTORY ? PRESET[preset].name : "USER 00";
+    int i = 0;
+    while (name[i]) {
+        out[i] = name[i];
+        i++;
+    }
+    out[i] = 0;
+    if (preset >= FACTORY) {
+        int n = preset - FACTORY + 1;
+        out[5] = (char)('0' + n / 10);
+        out[6] = (char)('0' + n % 10);
+    }
 }
 
 static void draw_view(void) {
@@ -627,9 +1100,11 @@ static void draw_play(int preset, int octave, int latch, uint16_t lit) {
     char row[17];
     for (int i = 0; i < 16; i++) row[i] = ' ';
     row[16] = 0;
+    if (g_scale) row[3] = 'S';
+    if (g_arp) row[13] = 'A';
     row[0] = (char)('0' + (preset + 1) / 10);
     row[1] = (char)('0' + (preset + 1) % 10);
-    if (patch_differs(&patch, base_patch(preset, 1))) row[2] = '*';
+    if (patch_differs(&patch, &base)) row[2] = '*';
     for (int i = 0; i < 3; i++) row[4 + i] = family(preset)[i];
     row[8] = 'O';
     row[9] = 'C';
@@ -643,8 +1118,10 @@ static void draw_play(int preset, int octave, int latch, uint16_t lit) {
         row[14] = 'S';
         row[15] = 'Q';
     }
+    char name[9];
+    preset_name(preset, name);
     jt_oled_clear();
-    jt_oled_text_big(0, 0, PRESET[preset].name, 2);
+    jt_oled_text_big(0, 0, name, 2);
     jt_oled_text(0, 16, row);
     draw_piano(lit);
     jt_oled_flush();
@@ -672,7 +1149,9 @@ static void draw_seq(int selected, int bpm, int preset) {
         d = put(d, "---");
     }
     d = put(d, " ");
-    put(d, PRESET[preset].name);
+    char name[9];
+    preset_name(preset, name);
+    put(d, name);
     jt_oled_text(0, 8, line);
 
     for (int i = 0; i < STEPS; i++) {
@@ -692,45 +1171,47 @@ static void draw_seq(int selected, int bpm, int preset) {
 /* ---- presets and their storage ---- */
 
 static int preset_index;
-static uint8_t checked[PRESETS];    /* saved tweaks are read the first time a preset is chosen */
 
-static int patch_valid(const patch_t *p) {
-    return p->wave < WAVES && p->env < ENVS && p->detune <= 100 && p->sub <= 100 &&
-        p->time <= 100 && p->fenv_amt <= 100 && p->fdec <= 100 && p->pmod <= 100 &&
-        p->interval <= 24 && p->motion <= 100 && p->rev <= 100 && p->drive <= 100 && p->destroy <= 100 &&
-        p->delay <= 100 && p->dtime <= 100 && p->dfeed <= 100 &&
-        p->fenv_on <= 1 && p->motion_on <= 1;
+static void factory_patch(int preset, patch_t *p) {
+    uint8_t *d = (uint8_t *)p;
+    const uint8_t *core = (const uint8_t *)(preset < FACTORY ? &PRESET[preset].core : &INIT_CORE);
+    const uint8_t *fx = preset < FACTORY ? (const uint8_t *)&PRESET_FX[preset] : 0;
+    for (unsigned i = 0; i < sizeof(core_t); i++) d[i] = core[i];
+    for (unsigned i = 0; i < sizeof(fx_t); i++) d[sizeof(core_t) + i] = fx ? fx[i] : 0;
 }
 
+static int patch_valid(const patch_t *p) {
+    const uint8_t *b = (const uint8_t *)p;
+    for (unsigned i = 0; i < sizeof *p; i++)
+        if (b[i] > 100) return 0;
+    return p->wave < WAVES && p->env < ENVS && p->interval <= 24 && p->fenv_on <= 1 && p->motion_on <= 1;
+}
+
+/* Saved tweaks come from the EEPROM every time (about 7 ms), so no copy of them lives in RAM. */
 static void load_preset(int preset) {
-    if (!checked[preset]) {
-        patch_t p;
-        checked[preset] = 1;
-        if (jt_store_load((uint16_t)(preset * SAVE_STRIDE), SAVE_TAG, &p, (int)sizeof p) && patch_valid(&p)) {
-            saved[preset] = p;
-            has_saved[preset] = 1;
-        }
-    }
+    patch_t p;
+    factory_patch(preset, &base);
+    if (jt_store_load((uint16_t)(preset * SAVE_STRIDE), SAVE_TAG, &p, (int)sizeof p) && patch_valid(&p))
+        base = p;
     preset_index = preset;
     jt_irq_off();
-    bright_offset = PRESET[preset].bright;
-    patch = *base_patch(preset, 1);
+    bright_offset = preset < FACTORY ? PRESET[preset].bright : 0;
+    patch = base;
     patch_changed();
     jt_irq_on();
 }
 
 static void save_tweaks(int preset) {
-    saved[preset] = patch;
-    has_saved[preset] = 1;
-    if (jt_store_save((uint16_t)(preset * SAVE_STRIDE), SAVE_TAG, &saved[preset], (int)sizeof patch))
+    if (jt_store_save((uint16_t)(preset * SAVE_STRIDE), SAVE_TAG, &patch, (int)sizeof patch)) {
+        base = patch;
         view("SAVED", "", -1, "", 1000);
-    else
+    } else {
         view("SAVE ERR", "", -1, "", 1500);
+    }
 }
 
 static void forget_tweaks(int preset) {
     static const uint8_t blank[sizeof(patch_t) + 8];
-    has_saved[preset] = 0;
     jt_store_write((uint16_t)(preset * SAVE_STRIDE), blank, (int)sizeof blank);
     load_preset(preset);
     view("FACTORY", "", -1, "", 1000);
@@ -743,22 +1224,137 @@ static int latch;
 static int seq_page;
 static int menu;                    /* the global menu is open */
 static int menu_item;
-#define MENU_ITEMS 5
+#define PATCH_ITEMS 21          /* the menu items that edit the patch; the rest are playing settings */
+#define MENU_ITEMS (PATCH_ITEMS + 6)
+static int setup_dirty;
 static int selected_step;
 static int bpm = 86;
 static uint16_t latched_keys;       /* keys let go while latch was on: still sounding */
 static uint16_t sounding_keys;      /* keys down that started a note */
-static int key_note[JT_KEYBOARD_KEYS];
+
+/* The 16 keys as notes. With a scale chosen every key is a note of that scale, in order from the
+ * root, so nothing sounds wrong; without one they are the 16 semitones from B2. */
+static const struct { uint8_t len, step[8]; } SCALE[9] = {
+    {0, {0}},
+    {7, {0, 2, 4, 5, 7, 9, 11}},        /* major */
+    {7, {0, 2, 3, 5, 7, 8, 10}},        /* natural minor */
+    {7, {0, 2, 3, 5, 7, 9, 10}},        /* dorian */
+    {7, {0, 2, 4, 6, 7, 9, 11}},        /* lydian */
+    {7, {0, 1, 3, 5, 7, 8, 10}},        /* phrygian */
+    {5, {0, 2, 4, 7, 9}},               /* major pentatonic */
+    {5, {0, 3, 5, 7, 10}},              /* minor pentatonic */
+    {7, {0, 2, 3, 5, 7, 8, 11}},        /* harmonic minor */
+};
+
+static const struct { uint8_t n; int8_t iv[4]; } CHORD[10] = {
+    {1, {0}}, {2, {0, 12}}, {2, {0, 7}}, {3, {0, 7, 12}}, {3, {0, 4, 7}},
+    {3, {0, 3, 7}}, {3, {0, 5, 7}}, {4, {0, 4, 7, 11}}, {4, {0, 3, 7, 10}}, {4, {0, 4, 7, 14}},
+};
+
+static int degree_note(int degree) {
+    int len = SCALE[g_scale].len;
+    return 48 + g_root + 12 * (degree / len) + SCALE[g_scale].step[degree % len];
+}
+
+static int key_pitch(int k) {
+    return clamp((g_scale ? degree_note(k) : 47 + k) + 12 * octave, 0, 127);
+}
+
+/* The notes one key plays: itself, or a chord on it. TRIAD and SEVENTH stack thirds inside the scale. */
+static int chord_notes(int k, int *notes) {
+    int c = g_chord;
+    if (c >= 10 && g_scale) {
+        int n = c == 10 ? 3 : 4;
+        for (int j = 0; j < n; j++) notes[j] = clamp(degree_note(k + 2 * j) + 12 * octave, 0, 127);
+        return n;
+    }
+    if (c >= 10) c = c == 10 ? 4 : 7;
+    int root = key_pitch(k);
+    for (int j = 0; j < CHORD[c].n; j++) notes[j] = clamp(root + CHORD[c].iv[j], 0, 127);
+    return CHORD[c].n;
+}
+
+static void key_on(int k) {
+    int notes[4], n = chord_notes(k, notes);
+    key_note[k] = notes[0];
+    if (g_arp) return;                      /* the arpeggiator plays it */
+    jt_irq_off();
+    for (int j = 0; j < n; j++) note_on(notes[j], 100, KEY_OWNER(k, j));
+    jt_irq_on();
+    jt_midi_send(0x90, (uint8_t)notes[0], 100);
+}
+
+static void key_off(int k) {
+    jt_irq_off();
+    for (int j = 0; j < 4; j++) note_off(KEY_OWNER(k, j));
+    jt_irq_on();
+    jt_midi_send(0x80, (uint8_t)key_note[k], 0);
+}
+
+/* Turning the arpeggiator on hands the held keys to it; turning it off plays them again. */
+static void arp_mode_changed(int was_on) {
+    uint16_t keys = (uint16_t)(sounding_keys | latched_keys);
+    for (int k = 0; k < JT_KEYBOARD_KEYS; k++) {
+        if (!(keys & JT_KEYBOARD_BIT(k))) continue;
+        if (g_arp && !was_on) {
+            jt_irq_off();
+            for (int j = 0; j < 4; j++) note_off(KEY_OWNER(k, j));
+            jt_irq_on();
+        } else if (!g_arp && was_on) {
+            int notes[4], n = chord_notes(k, notes);
+            jt_irq_off();
+            for (int j = 0; j < n; j++) note_on(notes[j], 100, KEY_OWNER(k, j));
+            jt_irq_on();
+        }
+    }
+}
+
+/* The setup record: what is not part of a preset. Saved when the menu closes and when the
+ * sequence page is left, so a power cycle keeps your scale, arpeggio, tempo and sequence. */
+typedef struct {
+    uint8_t scale, root, chord, arp, arp_rate, arp_oct, bpm;
+    int8_t pattern[STEPS];
+} setup_t;
+
+static void setup_load(void) {
+    setup_t st;
+    if (!jt_store_load(SETUP_AT, SETUP_TAG, &st, (int)sizeof st)) return;
+    if (st.scale > 8 || st.root > 11 || st.chord > 11 || st.arp > 4 || st.arp_rate > 3 ||
+        st.arp_oct > 2 || st.bpm < 60 || st.bpm > 180)
+        return;
+    for (int i = 0; i < STEPS; i++)
+        if (st.pattern[i] != REST_STEP && (st.pattern[i] < -12 || st.pattern[i] > 24)) return;
+    g_scale = st.scale;
+    g_root = st.root;
+    g_chord = st.chord;
+    g_arp = st.arp;
+    g_arp_rate = st.arp_rate;
+    g_arp_oct = st.arp_oct;
+    bpm = st.bpm;
+    tempo = st.bpm;
+    for (int i = 0; i < STEPS; i++) pattern[i] = st.pattern[i];
+}
+
+/* Returns 1 when it wrote the record. */
+static int setup_save_if_dirty(void) {
+    setup_t st;
+    if (!setup_dirty) return 0;
+    setup_dirty = 0;
+    st.scale = g_scale;
+    st.root = g_root;
+    st.chord = g_chord;
+    st.arp = g_arp;
+    st.arp_rate = g_arp_rate;
+    st.arp_oct = g_arp_oct;
+    st.bpm = (uint8_t)bpm;
+    for (int i = 0; i < STEPS; i++) st.pattern[i] = pattern[i];
+    return jt_store_save(SETUP_AT, SETUP_TAG, &st, (int)sizeof st);
+}
 
 static void release_latched(void) {
     for (int k = 0; k < JT_KEYBOARD_KEYS; k++) {
         uint16_t bit = JT_KEYBOARD_BIT(k);
-        if (latched_keys & bit) {
-            jt_irq_off();
-            note_off(k + 1);
-            jt_irq_on();
-            jt_midi_send(0x80, (uint8_t)key_note[k], 0);
-        }
+        if (latched_keys & bit) key_off(k);
     }
     latched_keys = 0;
 }
@@ -792,6 +1388,7 @@ static void adjust(int button, int clicks) {
             char num[5];
             bpm = clamp(bpm + clicks, 60, 180);
             tempo = (uint32_t)bpm;
+            setup_dirty = 1;
             put3(num, bpm);
             view("TEMPO", "", (bpm - 60) * 100 / 120, num, 1200);
         } else {
@@ -857,41 +1454,111 @@ static void tap(int button) {
     default:
         if (menu) {
             menu = 0;
-            view("MENU", "CLOSED", -1, "", 600);
+            if (setup_save_if_dirty()) view("SETUP", "SAVED", -1, "", 900);
+            else view("MENU", "CLOSED", -1, "", 600);
             break;
         }
         seq_page = !seq_page;
         view(seq_page ? "SEQUENCE" : "PLAY", "PAGE", -1, "", 800);
+        if (!seq_page && setup_save_if_dirty()) view("SEQUENCE", "SAVED", -1, "", 900);
         break;
     }
 }
 
-/* The global menu: settings that are not worth a button of their own. Each item edits the
- * playing patch, so SELECT held 1 to 3 s saves it with the preset like the other tweaks. */
-static uint8_t *menu_field(int item) {
+/* The global menu: settings that are not worth a button of their own. The first 21 items edit
+ * the playing patch, so SELECT held 1 to 3 s saves them with the preset like the other tweaks.
+ * The last six are playing settings, kept in the setup record. */
+static const char *const SCALE_NAME[9] = {"OFF", "MAJOR", "MINOR", "DORIAN", "LYDIAN", "PHRYGIAN",
+                                          "MAJ PENT", "MIN PENT", "HARM MIN"};
+static const char *const ROOT_NAME[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+static const char *const CHORD_NAME[12] = {"OFF", "OCTAVE", "FIFTH", "FIFTH+OCT", "MAJOR", "MINOR",
+                                           "SUS4", "MAJOR 7", "MINOR 7", "ADD 9", "TRIAD", "SEVENTH"};
+static const char *const ARP_NAME[5] = {"OFF", "UP", "DOWN", "UP DOWN", "RANDOM"};
+static const char *const RATE_NAME[4] = {"1/8", "1/16", "1/32", "1/16 TRIP"};
+static const char *const OCT_NAME[3] = {"1 OCTAVE", "2 OCTAVES", "3 OCTAVES"};
+
+typedef struct {
+    const char *name;               /* at most 8 characters: it is drawn 16 pixels high */
+    uint8_t max, step;
+    const char *const *labels;      /* words for a value, or 0 for a bar from 0 to 100 */
+} menu_t;
+
+static const menu_t MENU[MENU_ITEMS] = {
+    {"DRIVE", 100, 2, 0},   {"DESTROY", 100, 2, 0}, {"CRUSH", 100, 2, 0},   {"DELAY", 100, 2, 0},
+    {"DLY TIME", 100, 2, 0}, {"DLY FEED", 100, 2, 0}, {"DLY DARK", 100, 2, 0}, {"TAPE", 100, 2, 0},
+    {"CHORUS", 100, 2, 0},  {"FLANGER", 100, 2, 0}, {"PHASER", 100, 2, 0}, {"TREMOLO", 100, 2, 0},
+    {"SHIMMER", 100, 2, 0}, {"LIMIT", 100, 2, 0},   {"NOISE", 100, 2, 0},  {"PWM", 100, 2, 0},
+    {"SYNC", 100, 2, 0},    {"DRIFT", 100, 2, 0},   {"GLIDE", 100, 2, 0},   {"GATE", 100, 2, 0},
+    {"RING", 100, 2, 0},
+    {"SCALE", 8, 1, SCALE_NAME}, {"ROOT", 11, 1, ROOT_NAME}, {"CHORD", 11, 1, CHORD_NAME},
+    {"ARP", 4, 1, ARP_NAME}, {"ARP RATE", 3, 1, RATE_NAME}, {"ARP OCT", 2, 1, OCT_NAME},
+};
+
+static uint8_t *menu_ptr(int item) {
     switch (item) {
     case 0: return &patch.drive;
     case 1: return &patch.destroy;
-    case 2: return &patch.delay;
-    case 3: return &patch.dtime;
-    default: return &patch.dfeed;
+    case 2: return &patch.crush;
+    case 3: return &patch.delay;
+    case 4: return &patch.dtime;
+    case 5: return &patch.dfeed;
+    case 6: return &patch.dtone;
+    case 7: return &patch.wobble;
+    case 8: return &patch.chorus;
+    case 9: return &patch.flange;
+    case 10: return &patch.phaser;
+    case 11: return &patch.tremolo;
+    case 12: return &patch.shimmer;
+    case 13: return &patch.limit;
+    case 14: return &patch.noise;
+    case 15: return &patch.pwm;
+    case 16: return &patch.sync;
+    case 17: return &patch.drift;
+    case 18: return &patch.glide;
+    case 19: return &patch.gate;
+    case 20: return &patch.ring;
+    case PATCH_ITEMS + 0: return &g_scale;
+    case PATCH_ITEMS + 1: return &g_root;
+    case PATCH_ITEMS + 2: return &g_chord;
+    case PATCH_ITEMS + 3: return &g_arp;
+    case PATCH_ITEMS + 4: return &g_arp_rate;
+    default: return &g_arp_oct;
     }
 }
 
-static const char *const MENU_NAME[MENU_ITEMS] = {"DRIVE", "DESTROY", "DELAY", "DLY TIME", "DLY FEED"};
-
 static void menu_adjust(int clicks) {
-    uint8_t *field = menu_field(menu_item);
+    uint8_t *field = menu_ptr(menu_item);
+    int was_arp = g_arp != 0;
     jt_irq_off();
-    *field = (uint8_t)clamp(*field + 2 * clicks, 0, 100);
+    *field = (uint8_t)clamp(*field + MENU[menu_item].step * clicks, 0, MENU[menu_item].max);
     jt_irq_on();
+    if (menu_item >= PATCH_ITEMS) setup_dirty = 1;
+    if (menu_item == PATCH_ITEMS + 3) arp_mode_changed(was_arp);
 }
 
 static void menu_show(void) {
-    char num[5];
-    put3(num, *menu_field(menu_item));
-    view_text(MENU_NAME[menu_item], "", *menu_field(menu_item), num);
-    draw_view();
+    const menu_t *m = &MENU[menu_item];
+    int v = *menu_ptr(menu_item);
+    char num[5], pos[6];
+    jt_oled_clear();
+    jt_oled_text_big(0, 0, m->name, 2);
+    if (m->labels) {
+        jt_oled_text(0, 20, m->labels[v]);
+    } else {
+        int fill = v * 52 / 100;
+        rect(0, 18, 55, 29, false);
+        if (fill > 0) rect(2, 20, 1 + fill, 27, true);
+        put3(num, v);
+        jt_oled_text(60, 20, num);
+    }
+    pos[0] = (char)('0' + (menu_item + 1) / 10);
+    pos[1] = (char)('0' + (menu_item + 1) % 10);
+    pos[2] = '/';
+    pos[3] = (char)('0' + MENU_ITEMS / 10);
+    pos[4] = (char)('0' + MENU_ITEMS % 10);
+    pos[5] = 0;
+    jt_oled_text(88, 20, pos);
+    jt_oled_flush();
 }
 
 static void select_turn(int clicks) {
@@ -904,6 +1571,7 @@ static void select_turn(int clicks) {
             else pattern[selected_step] = (int8_t)clamp(pattern[selected_step] + (clicks < 0 ? -1 : 1), -12, 24);
         }
         jt_irq_on();
+        setup_dirty = 1;
     } else {
         int p = (preset_index + clicks) % PRESETS;
         if (p < 0) p += PRESETS;
@@ -915,6 +1583,7 @@ static void select_press_step(void) {
     jt_irq_off();
     pattern[selected_step] = step_active(selected_step) ? REST_STEP : 0;
     jt_irq_on();
+    setup_dirty = 1;
 }
 
 int main(void) {
@@ -929,6 +1598,7 @@ int main(void) {
     jt_init();
     jt_usb_init();
     for (int i = 0; i < STEPS; i++) pattern[i] = REST_STEP;
+    setup_load();
     for (int i = 0; i < VOICES; i++) {
         float centered = (float)i - 3.5f;
         voices[i].owner = -1;
@@ -944,6 +1614,11 @@ int main(void) {
     }
     pitch_lfo.wave = JT_LFO_SINE;
     filter_lfo.wave = JT_LFO_SINE;
+    shim_tape.buf = delay_line;
+    shim_tape.mask = DELAY_LEN - 1;
+    grains.size = 640.0f;                   /* 40 ms at 16 kHz */
+    grains.pitch = 2.0f;                    /* an octave up */
+    grains.spread = 400.0f;
     load_preset(0);
 
     for (int i = 0; i < 5; i++) {
@@ -1030,14 +1705,9 @@ int main(void) {
                     selected_step = k;
                 } else {
                     if (gesture_start && latched_keys) release_latched();
-                    int note = clamp(47 + k + 12 * octave, 0, 127);
-                    key_note[k] = note;
                     latched_keys &= (uint16_t)~bit;
                     sounding_keys |= bit;
-                    jt_irq_off();
-                    note_on(note, 100, k + 1);
-                    jt_irq_on();
-                    jt_midi_send(0x90, (uint8_t)note, 100);
+                    key_on(k);
                 }
             }
             if ((up & bit) && (sounding_keys & bit)) {
@@ -1045,14 +1715,12 @@ int main(void) {
                 if (latch) {
                     latched_keys |= bit;
                 } else {
-                    jt_irq_off();
-                    note_off(k + 1);
-                    jt_irq_on();
-                    jt_midi_send(0x80, (uint8_t)key_note[k], 0);
+                    key_off(k);
                 }
             }
         }
         playing_keys = stable_keys;
+        arp_mask = (uint16_t)(sounding_keys | latched_keys);
 
         /* Buttons act when let go, so a hold can still turn into a tweak. */
         for (int b = 0; b < 6; b++) {
@@ -1064,7 +1732,8 @@ int main(void) {
             }
         }
         if ((released & BTN_SELECT) && !(used & BTN_SELECT) && menu) {
-            menu_item = (menu_item + 1) % MENU_ITEMS;
+            /* a tap goes to the next item, holding it for half a second goes back */
+            menu_item = (menu_item + (now - select_down_at >= 500 ? MENU_ITEMS - 1 : 1)) % MENU_ITEMS;
         } else if ((released & BTN_SELECT) && !(used & BTN_SELECT) && !seq_page) {
             uint32_t held = now - select_down_at;
             if (held < 1000) {

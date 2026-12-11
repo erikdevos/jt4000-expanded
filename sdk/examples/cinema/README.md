@@ -1,8 +1,8 @@
-# cinema: a polyphonic performance synth with 48 filmic presets
+# cinema: a polyphonic performance synth with 80 filmic presets and 16 slots of your own
 
 `cinema` is played like a piano. Eight voices, each two oscillators and a triangle sub,
-pass through a velocity-aware resonant low-pass filter and a dark, damped reverb. SELECT steps
-through 48 presets. Every button has two layers: a tap switches something, and holding the
+pass through a velocity-aware resonant low-pass filter, a set of effects and a dark, damped reverb.
+SELECT steps through 96 presets: 80 factory sounds in five banks and 16 USER slots in a sixth. Every button has two layers: a tap switches something, and holding the
 button while turning SELECT sets how much. The output is mono.
 
 ```sh
@@ -14,7 +14,7 @@ just flash cinema     # on the synth
 
 | Control | Tap | Hold and turn SELECT |
 |---|---|---|
-| SELECT turn | Previous or next preset, 1 to 32, wrapping | |
+| SELECT turn | Previous or next preset, 1 to 96, wrapping | |
 | SELECT press | Tweaks back to the preset | See below |
 | OSC | Saw, square or triangle | Detune: how wide the ensemble is |
 | LFO | Motion on or off (vibrato and a slow filter breath) | Motion amount |
@@ -22,9 +22,9 @@ just flash cinema     # on the synth
 | AMP | Envelope PAD, LEAD, PLUCK, SWELL, HIT, ORGAN, STAB or BOW | Envelope time: attack and release, 0.25 to 4 times |
 | ARP | Latch on or off | Reverb amount and length |
 | SETTINGS | PLAY or SEQ page | Octave, -2 to +2 |
-| SETTINGS + touch key | Preset 1 to 16 of the current bank (1 to 16, 17 to 32 or 33 to 48) | |
+| SETTINGS + touch key | Preset 1 to 16 of the current bank (1 to 16, 17 to 32, 33 to 48, 49 to 64, 65 to 80, 81 to 96) | |
 | SETTINGS held 0.6 s, nothing else touched | Opens the menu (see below) | |
-| Touch keys | Play 16 notes from B2 | |
+| Touch keys | Play 16 notes from B2, or the notes of a scale (SCALE in the menu), or chords (CHORD) | |
 | Cutoff and resonance | The analog filter and the voice filters | |
 
 The display shows the preset number, its family, the octave and `LT` (latch) or `SQ`
@@ -59,12 +59,13 @@ each lives in the code:
   brass that scoops up to the note, the beating of a bell.
 - **Percussive, snappy envelopes next to slow pads.** Eight envelope shapes.
 
-Left out: oscillator sync, pulse-width modulation and a noise source, which the Prophet-600
-did not have either.
+The Prophet-600 had no pulse-width modulation, oscillator sync, noise source or effects. The cinema
+firmware adds them, per preset, in the menu (see below): they are what makes the string machines,
+sync leads, breathy flutes and the chorus pads possible.
 
 ## Presets
 
-Bank 1 (SETTINGS + key 1 to 16) is orchestral, bank 2 is keys, bass, leads and effects, bank 3 is dream: warm, slow, with a long echo.
+Bank 1 (SETTINGS + key 1 to 16) is orchestral, bank 2 is keys, bass, leads and effects, bank 3 is dream: warm, slow, with a long echo, bank 4 is cinematic (hits, drops, tension, frozen pads, choirs) and bank 5 is retro 80s (string machines, pulse leads, keys, flutes, bass). Bank 6 holds 16 empty USER slots.
 
 | # | Name | Family | Character |
 |---|---|---|---|
@@ -85,7 +86,7 @@ Bank 1 (SETTINGS + key 1 to 16) is orchestral, bank 2 is keys, bass, leads and e
 | 15 | STABS | BRS | Short chords with a falling filter |
 | 16 | HORNS | BRS | Squares with a fifth on top: round and hollow |
 | 17 | GLASS | KEY | Bright triangles that decay, a faint pitch drift |
-| 18 | BELL | KEY | A fifth apart, a pitch that settles: it beats like a bell |
+| 18 | BELL | KEY | A fifth apart, a pitch that settles: it beats like a bell, with a little ring modulation |
 | 19 | JUNOKEYS | KEY | 80s chord keys: squares, a long soft pluck, light poly-mod |
 | 20 | MARIMBA | KEY | An octave up, very short |
 | 21 | SUB BASS | BAS | Deep and steady |
@@ -116,28 +117,98 @@ Bank 1 (SETTINGS + key 1 to 16) is orchestral, bank 2 is keys, bass, leads and e
 | 46 | NEON | DRM | A soft triangle lead with a long echo |
 | 47 | DRIFT | DRM | A slowly moving pad with an unstable pitch |
 | 48 | AFTERGLO | DRM | The big closing pad: long swell, the longest echo |
+| 49 | BRAAM | CIN | A stacked-saw hit with a fifth: the blockbuster horn, a falling pitch |
+| 50 | TRAILER | CIN | A big slow brass chord with drive and a wide chorus |
+| 51 | DEEPHIT | CIN | A low square that drops in pitch, with fold-back distortion |
+| 52 | SUBDROP | CIN | A pure sub that falls a long way |
+| 53 | STING | CIN | A short stab an octave up for a cut |
+| 54 | TENSION | CIN | A slow rise of wide saws with noise, a phaser and a rhythmic gate |
+| 55 | WHISPER | CIN | A breathy noise-and-triangle pad |
+| 56 | ICE PAD | CIN | Triangles an octave apart, shimmer, cold |
+| 57 | MONOLITH | CIN | A huge dark sub drone with a hint of drive and fold |
+| 58 | FROZEN | CIN | A long frozen pad: heavy shimmer, a dark echo |
+| 59 | GHOSTS | CIN | Wide squares with PWM, a phaser, noise and drifting pitch |
+| 60 | OBLIVION | CIN | The big one: PWM, chorus, flanger, shimmer, a long echo |
+| 61 | CHOIR AH | CIN | An "ah" choir: triangles, bowed, a little breath, chorus |
+| 62 | WINDS | CIN | Mostly noise, a lot of motion and a phaser |
+| 63 | STRATOS | CIN | PWM squares with a chorus: a high-altitude string pad |
+| 64 | NOCTURNE | CIN | Soft plucked keys, a dark echo and a slow tremolo |
+| 65 | PWM STR | RET | A string machine: PWM squares and a deep chorus |
+| 66 | SOLINA | RET | The 70s string-ensemble sound: chorus, a phaser, a little tape wobble |
+| 67 | 80S BRS | RET | The saw brass of the 80s: fast attack, a scoop, a chorus |
+| 68 | SYNTHPOP | RET | Short squares on a soft echo: pop chords |
+| 69 | SYNC LD | RET | A hard-synced saw lead that sweeps with the filter envelope |
+| 70 | PWM LEAD | RET | A pulse lead with a chorus and a little glide |
+| 71 | CLAV | RET | A clavinet-like pluck: a short pulse, a fast filter |
+| 72 | ORGAN | RET | A drawbar-style organ: sub, octave, tremolo and a phaser |
+| 73 | E-PIANO | RET | A tine electric piano: triangles with an octave, tremolo and chorus |
+| 74 | VIBRAPH | RET | A vibraphone: a pluck with a deep tremolo |
+| 75 | FLUTE 70 | RET | A breathy 70s flute: triangles, noise, a little glide |
+| 76 | WHISTLE | RET | A thin whistle lead with glide |
+| 77 | SYNTHWAV | RET | A synthwave bass: a falling filter, a chorus |
+| 78 | NEON BAS | RET | A PWM square bass with glide |
+| 79 | ARPKEYS | RET | Plucked triangles with a fifth, made for the arpeggiator |
+| 80 | GALAXY | RET | A pad-lead hybrid: PWM, chorus, phaser, shimmer and drift |
+| 81 to 96 | USER 01 to 16 | USR | A plain pad to build on. Edit it, then hold SELECT 1 to 3 s to save it in that slot |
 
-The first 32 were written from the traits above and bank 3 from a brief for warm, dreamy, soft tones (squares and triangles only, long releases, reverb 55 to 65, a little or no sub so chords stay clear, and the echo carrying the space). None of them has been heard on the synth: judge them by ear. Change
+The first 32 were written from the traits above, bank 3 from a brief for warm, dreamy, soft tones (squares and triangles only, long releases, reverb 55 to 65, a little or no sub so chords stay clear, and the echo carrying the space), and banks 4 and 5 for cinematic and retro 80s sounds. None of them has been heard on the synth: judge them by ear. Change
 them in `PRESET[]` at the top of `main.c`; each row lists wave, detune, sub, envelope, time,
 filter envelope amount, filter decay, poly-mod, interval, motion, reverb, drive, destroy, delay, delay time and delay feedback.
+The effect fields (`PRESET_FX[]`, below it) are listed by preset number: chorus, shimmer, tape wobble and so on. Presets that
+are not named there have none.
+
+Some of the older presets got effects in this version where the effect is the character: TAPE PAD, TAPE SEA, JUNOKEYS and STRINGS
+(chorus), SHIMMER, NEBULA, MOONLIT and MIRAGE (shimmer), the leads (glide and PWM), DRONE and DRIFT (drift and tape wobble) and a few more.
+Set an effect to 0 in the menu to hear a preset as it was.
 
 ## Menu
 
-Hold SETTINGS for about 0.6 s without turning SELECT or touching a key: the SETTINGS light stays on and the display shows the menu item with a bar. Turn SELECT to change the value, press SELECT for the next item, tap SETTINGS (or hold it again) to close. The keys keep playing while the menu is open.
+Hold SETTINGS for about 0.6 s without turning SELECT or touching a key: the SETTINGS light stays on and the display shows the menu item with a bar (or a word) and its place, for example `08/27`. Turn SELECT to change the value, press SELECT for the next item, hold SELECT for half a second for the previous one, tap SETTINGS (or hold it again) to close. The keys keep playing while the menu is open.
 
-| Item | Range | Does |
+**Items 1 to 21 belong to the preset.** A change shows the `*` on the play page, and SELECT held 1 to 3 s saves it with the other tweaks. Every effect is off at 0.
+
+| # | Item | Does |
 |---|---|---|
-| DRIVE | 0 to 100 | Overdrive on every voice, after its filter: a soft clip with more gain as you turn up, lopsided so it adds even harmonics. 0 is clean. |
-| DESTROY | 0 to 100 | A wavefolder followed by a hard clip, on every voice after its filter. Lots of gain makes many folds and harmonics that are not harmonic, and it aliases on purpose. 0 is off. |
-| DELAY | 0 to 100 | Echo level. 0 is off. |
-| DLY TIME | 0 to 100 | Echo time, 60 ms to 250 ms. |
-| DLY FEED | 0 to 100 | Echo feedback, from one repeat to a long trail. The repeats go through a soft clip, so they saturate instead of running away. |
+| 1 | DRIVE | Overdrive on every voice, after its filter: a soft clip with more gain as you turn up, lopsided so it adds even harmonics |
+| 2 | DESTROY | A wavefolder followed by a hard clip, on every voice after its filter. It aliases on purpose |
+| 3 | CRUSH | Sample-rate and bit-depth reduction of the whole mix, from a hint of grit to a few kHz of sample rate and 5 bits |
+| 4 | DELAY | Echo level |
+| 5 | DLY TIME | Echo time, 60 ms to 250 ms |
+| 6 | DLY FEED | Echo feedback, from one repeat to a long trail; the repeats go through a soft clip so they saturate |
+| 7 | DLY DARK | A low-pass in the echo's feedback: every repeat gets duller, like tape |
+| 8 | TAPE | Tape wow and flutter: a slow pitch drift on every note (up to about 7 cents) and a wobble on the echo time |
+| 9 | CHORUS | A three-tap ensemble chorus. The output is mono, so it thickens and shimmers rather than widening |
+| 10 | FLANGER | A short swept delay with feedback |
+| 11 | PHASER | Four all-pass stages swept from 250 Hz to 2.3 kHz, with feedback |
+| 12 | TREMOLO | The level wobbles at eighth notes of the tempo |
+| 13 | SHIMMER | Octave-up grains of the signal go into the reverb and, a little, back into the echo line. Needs reverb: below 30 % of reverb mix it raises it to 30 % |
+| 14 | LIMIT | A master limiter: the ceiling goes down and the gain up as you turn it, so chords are level and pads glued together |
+| 15 | NOISE | White noise mixed into every voice before its filter: breath, wind, air |
+| 16 | PWM | Pulse-width modulation of the square wave (squares only): the string-machine sound |
+| 17 | SYNC | Oscillator B is hard-synced to A and swept upward by the filter envelope: the tearing sync-lead sound |
+| 18 | DRIFT | Slow random pitch and cutoff wander per voice: an analog feel |
+| 19 | GLIDE | Portamento, 15 ms to 1.5 s. Every new note slides from the last one |
+| 20 | GATE | A rhythmic gate in sixteenths of the tempo (a fixed pattern, `x.xx.xx.x.xx.x.x`): the steps that are off drop in level, with a 3 ms glide so nothing clicks. It follows the tempo of the SEQ page |
+| 21 | RING | Ring modulation by a sine a little over the last note's pitch (a ratio of 1.41, so the sidebands are not harmonic): bells, metal and sci-fi. 0 is off |
 
-SELECT press cycles DRIVE, DESTROY, DELAY, DLY TIME, DLY FEED. The echo runs at 16 kHz like the reverb, so the repeats are duller than the dry sound, and the reverb hears them. Changing DLY TIME while the echo rings makes the repeats glide in pitch and can click.
+**Items 22 to 27 are for playing and are not part of a preset.** They are kept in the setup record and survive power-off.
 
-The menu items belong to the preset: each preset has its own defaults (drive on the bass, leads, IMPACT and TAPE PAD; echo on the leads, GLASS, BELL, MARIMBA, JUNOKEYS, PIZZ, ZAP, SHIMMER and TAPE PAD; DESTROY is off everywhere), a change shows the `*` on the play page, and SELECT held 1 to 3 s saves it with the other tweaks. Saved tweaks from an earlier version of the firmware are ignored, because the storage format changed (`CN04`).
+| # | Item | Does |
+|---|---|---|
+| 22 | SCALE | OFF, MAJOR, MINOR, DORIAN, LYDIAN, PHRYGIAN, MAJ PENT, MIN PENT or HARM MIN. With a scale chosen each of the 16 keys is the next note of that scale from the root, so every key sounds right |
+| 23 | ROOT | The root note of the scale, C to B |
+| 24 | CHORD | One key plays a chord: OCTAVE, FIFTH, FIFTH+OCT, MAJOR, MINOR, SUS4, MAJOR 7, MINOR 7, ADD 9, or TRIAD and SEVENTH which stack thirds inside the chosen scale |
+| 25 | ARP | OFF, UP, DOWN, UP DOWN or RANDOM: the held or latched keys arpeggiate on the sequencer's tempo |
+| 26 | ARP RATE | 1/8, 1/16, 1/32 or 1/16 triplet of the tempo |
+| 27 | ARP OCT | 1, 2 or 3 octaves |
 
-These are checked in the simulator only, and not heard on the synth. DRIVE and DESTROY were first placed before the voice filter, where the cutoff removed the new harmonics and the user heard almost no difference; they now sit after it. In the simulator the share of energy above 3 kHz on a held chord rises from 0.10 to 0.23 with either one at 50. At that setting the two measured identical (the same bytes in the WAV) and the cause is not found, so whether DRIVE and DESTROY sound different from each other is open. The echo repeats were measured at the expected spacing, the echo line uses 8 KiB of RAM and the audio interrupt peaked at 59 % with eight voices before the last change to the effects.
+The ARP button's latch combines with the arpeggiator: latch some keys and the arpeggio keeps going. The tempo comes from the SEQ page (ARP hold and turn there). A chord uses up to four voices per key, so two held chord keys leave four. In arpeggiator mode the keys play the key's lowest chord note only.
+
+The setup record is saved when the menu closes and when you leave the SEQ page, and only if something changed. It stores the six playing settings, the tempo and the 16-step sequence, so **the sequence is now kept over power-off**. The play page shows `S` after the number when a scale is on and `A` when the arpeggiator is on.
+
+**The 16 USER presets** start as a plain square pad. Switch to one, shape it with the buttons and the menu, then hold SELECT 1 to 3 s: it is saved in that slot and survives power-off. Holding SELECT over 3 s puts the slot back to the plain pad.
+
+Saved tweaks from an earlier version of the firmware are ignored, because the storage format changed (`CN05`, 32 bytes per preset).
 
 ## Sequencer
 
@@ -152,12 +223,12 @@ SETTINGS (tap) switches to the SEQ page. It is empty and stopped at power-on.
 | ARP hold and turn | Tempo, 60 to 180 BPM |
 
 The sequence plays with the current preset and goes out as USB MIDI notes. OSC, LFO, FILTER
-and AMP keep their sound functions on this page. Patterns are not stored.
+and AMP keep their sound functions on this page. The sequence and tempo are kept in the setup record.
 
 ## MIDI
 
 USB MIDI in: notes with velocity (lower velocity darkens the filter and lowers the level),
-program change 0 to 31 selects a preset, CC 1 opens the filter and adds vibrato, channel and
+program change 0 to 95 selects a preset, CC 1 opens the filter and adds vibrato, channel and
 poly aftertouch do the same. Notes played on the touch keys go out as USB MIDI.
 
 ## Limits

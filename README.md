@@ -57,7 +57,7 @@ from Music Tribe's update server the way SynthTribe does.
 | Name | What it is |
 |---|---|
 | `acid` | A 303-style bassline machine with accent and slide |
-| `cinema` | A piano-style eight-voice polysynth with 48 Pro 800 style presets, latch and tweaks you can save |
+| `cinema` | A piano-style eight-voice polysynth with 80 Pro 800 style presets and 16 slots of your own, a menu of 21 effects and sound options, scales, chords, an arpeggiator and a sequencer |
 | `groove` | A six-track groovebox: drums, bass, lead and a voice |
 | `drone` | An additive drone: the 16 keys are 16 partials |
 | `choir` | A pad made from frozen speech, up to four voices |
