@@ -19,7 +19,8 @@
  *                    (these are kept in the setup record). Tap closes it. In it, SELECT turn sets the
  *                    value, SELECT press the next item, SELECT held half a second the previous one
  *   cutoff/resonance the analog filter, and the voice filters
- *   USB MIDI         notes, velocity, program change (preset), CC1 mod wheel, aftertouch
+ *   USB MIDI         notes, velocity, program change (preset), CC1 mod wheel, aftertouch, and
+ *                    the editor's control changes and state dump (see "remote control" below)
  *
  * The sequencer is empty and stopped at power-on. It plays with the current preset. The setup
  * record keeps the scale, chord, arpeggio, tempo and sequence over power-off.
@@ -764,6 +765,7 @@ static RAMFN float reverb_fast(jt_reverb_t *r, float x) {
 /* How long a block takes, in CPU cycles: the Cortex-M4's cycle counter (DWT). The simulator and
  * the host build have none and read zero. A block must finish in 5312 * 64 cycles. */
 static volatile uint32_t load_last, load_peak;
+#if CINEMA_DIAG
 #ifndef JT_HOST
 extern char _ebss;
 static uint32_t stack_free(void) {
@@ -774,6 +776,7 @@ static uint32_t stack_free(void) {
 #else
 static uint32_t stack_free(void) { return 0; }
 #endif
+#endif
 static volatile uint32_t sec_max[4];      /* worst time in events, control, voices, effects: cycles */
 /* With CINEMA_DIAG on, the synth reports how busy it is over USB MIDI every half second, as a
  * SysEx: F0 7D 01, the worst block and the last block in hundreds of cycles (two 7-bit bytes
@@ -781,7 +784,7 @@ static volatile uint32_t sec_max[4];      /* worst time in events, control, voic
  * flash controller's ACR register (five 7-bit bytes), then F7. CC 110 with bit 6 set and the
  * low three bits as PRFTEN, ICEN and DCEN switches the flash prefetch and caches, to try what
  * they do without flashing again. */
-#define CINEMA_DIAG 1
+#define CINEMA_DIAG 0
 static uint8_t shed;
 #ifdef JT_HOST
 static inline uint32_t cycle_count(void) { return 0; }
@@ -1896,6 +1899,127 @@ static void select_press_step(void) {
     setup_dirty = 1;
 }
 
+/* ---- remote control from the editor in the browser (tools/editor, `just editor`) ----
+ *
+ * The editor talks plain USB MIDI. It sets values with control changes and the synth answers
+ * with one SysEx dump whenever its state changes, from the editor or from the buttons, so the
+ * page always shows what the synth does. Any MIDI channel works.
+ *
+ *   CC 20 to 53   the 34 bytes of the patch in struct order (CORE_FIELDS then FX_FIELDS)
+ *   CC 54 to 59   scale, root, chord, arp, arp rate, arp octaves
+ *   CC 60         tempo minus 60 (0 to 120)
+ *   CC 61         sequencer: 64 or more runs, below 64 stops
+ *   CC 70 to 85   sequencer steps 1 to 16: 0 is a rest, else pitch plus 13 (1 to 37 = -12 to +24)
+ *   CC 100        1 send a dump now, 2 save the tweaks of this preset, 3 forget them (factory),
+ *                 4 save the playing settings and the sequence
+ *
+ * The dump is F0 7D 02, the preset number (0 to 95), the 34 patch bytes, the six playing
+ * settings, tempo minus 60, the 16 steps as above, the sequencer state (0 or 1) and F7. */
+#define RC_PATCH 20
+#define RC_PATCH_BYTES 34
+#define RC_SETUP 54
+#define RC_TEMPO 60
+#define RC_TRANSPORT 61
+#define RC_STEP 70
+#define RC_CMD 100
+#define RC_DUMP (3 + 1 + RC_PATCH_BYTES + 6 + 1 + STEPS + 1 + 1)
+_Static_assert(sizeof(patch_t) == RC_PATCH_BYTES, "the editor assumes a 34 byte patch");
+
+static const uint8_t RC_PATCH_MAX[RC_PATCH_BYTES] = {
+    2, 100, 100, 7, 100, 1, 100, 100, 100, 24, 1, 100, 100, 100, 100, 100, 100, 100,
+    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100};
+static const uint8_t RC_SETUP_MAX[6] = {8, 11, 11, 4, 3, 2};
+static uint8_t rc_sent[RC_DUMP];
+static uint32_t rc_dirty_since;
+static int rc_force;
+
+static void rc_build(uint8_t *m) {
+    int n = 0;
+    m[n++] = 0xF0;
+    m[n++] = 0x7D;
+    m[n++] = 0x02;
+    m[n++] = (uint8_t)preset_index;
+    for (int i = 0; i < RC_PATCH_BYTES; i++) m[n++] = ((const uint8_t *)&patch)[i];
+    m[n++] = g_scale;
+    m[n++] = g_root;
+    m[n++] = g_chord;
+    m[n++] = g_arp;
+    m[n++] = g_arp_rate;
+    m[n++] = g_arp_oct;
+    m[n++] = (uint8_t)(bpm - 60);
+    for (int i = 0; i < STEPS; i++) m[n++] = step_active(i) ? (uint8_t)(pattern[i] + 13) : 0;
+    m[n++] = transport ? 1 : 0;
+    m[n++] = 0xF7;
+}
+
+/* Returns 1 when the control change was one of the editor's. */
+static int remote_cc(int cc, int v) {
+    if (cc >= RC_PATCH && cc < RC_PATCH + RC_PATCH_BYTES) {
+        int i = cc - RC_PATCH;
+        jt_irq_off();
+        ((uint8_t *)&patch)[i] = (uint8_t)clamp(v, 0, RC_PATCH_MAX[i]);
+        patch_changed();
+        jt_irq_on();
+    } else if (cc >= RC_SETUP && cc < RC_SETUP + 6) {
+        static uint8_t *const field[6] = {&g_scale, &g_root, &g_chord, &g_arp, &g_arp_rate, &g_arp_oct};
+        int i = cc - RC_SETUP, was_arp = g_arp != 0;
+        jt_irq_off();
+        *field[i] = (uint8_t)clamp(v, 0, RC_SETUP_MAX[i]);
+        jt_irq_on();
+        setup_dirty = 1;
+        if (i == 3) arp_mode_changed(was_arp);
+    } else if (cc == RC_TEMPO) {
+        bpm = clamp(60 + v, 60, 180);
+        tempo = (uint32_t)bpm;
+        setup_dirty = 1;
+    } else if (cc == RC_TRANSPORT) {
+        jt_irq_off();
+        if (v >= 64 && !transport) {
+            transport = 1;
+            start_pending = 1;
+        } else if (v < 64 && transport) {
+            transport = 0;
+            stop_pending = 1;
+        }
+        jt_irq_on();
+    } else if (cc >= RC_STEP && cc < RC_STEP + STEPS) {
+        jt_irq_off();
+        pattern[cc - RC_STEP] = v == 0 ? (int8_t)REST_STEP : (int8_t)clamp(v - 13, -12, 24);
+        jt_irq_on();
+        setup_dirty = 1;
+    } else if (cc == RC_CMD) {
+        if (v == 1) rc_force = 1;
+        else if (v == 2) save_tweaks(preset_index);
+        else if (v == 3) forget_tweaks(preset_index);
+        else if (v == 4) setup_save_if_dirty();
+    } else {
+        return 0;
+    }
+    return 1;
+}
+
+/* Called every turn of the main loop: sends a dump 80 ms after the state last changed, so a
+ * knob turned on the synth or a slider dragged in the editor makes one message and not fifty. */
+static void rc_poll(uint32_t now) {
+    uint8_t cur[RC_DUMP];
+    rc_build(cur);
+    int same = 1;
+    for (int i = 0; i < RC_DUMP; i++)
+        if (cur[i] != rc_sent[i]) same = 0;
+    if (same && !rc_force) {
+        rc_dirty_since = 0;
+        return;
+    }
+    if (!rc_force) {
+        if (!rc_dirty_since) rc_dirty_since = now | 1u;
+        if (now - rc_dirty_since < 80) return;
+    }
+    jt_midi_send_sysex(cur, RC_DUMP);
+    for (int i = 0; i < RC_DUMP; i++) rc_sent[i] = cur[i];
+    rc_dirty_since = 0;
+    rc_force = 0;
+}
+
 int main(void) {
     uint16_t last_keys = 0, stable_keys = 0, playing_keys = 0;
     uint8_t last_panel = 0, stable_panel = 0, seen_panel = 0, used = 0;
@@ -1903,9 +2027,12 @@ int main(void) {
     int knob_value[2] = {650, 260}, knob_owned[2] = {0, 0};
     int32_t encoder_last, encoder_remainder = 0;
     uint8_t event[4], last_leds = 0xFF;
-    uint32_t frame = 0, select_down_at = 0, settings_down_at = 0, last_diag = 0;
+    uint32_t frame = 0, select_down_at = 0, settings_down_at = 0;
+#if CINEMA_DIAG
+    uint32_t last_diag = 0;
+#endif
 
-#ifndef JT_HOST
+#if CINEMA_DIAG && !defined(JT_HOST)
     {   /* paint the unused stack so that the report can say how much of it was ever touched */
         volatile uint32_t *q = (volatile uint32_t *)&_ebss;
         volatile uint32_t *top = (volatile uint32_t *)((uintptr_t)__builtin_frame_address(0) - 256u);
@@ -1969,7 +2096,11 @@ int main(void) {
             last_diag = now;
             uint32_t peak = load_peak / 100u, last = load_last / 100u;
             load_peak = 0;
+#ifdef JT_HOST
+            uint32_t acr = 0;               /* no flash controller on a computer */
+#else
             uint32_t acr = *(volatile uint32_t *)0x40022000u;
+#endif
             uint8_t active = 0;
             for (int i = 0; i < VOICES; i++) active = (uint8_t)(active + (voices[i].amp.stage != 0));
             uint32_t sec[4];
@@ -1993,6 +2124,7 @@ int main(void) {
             jt_midi_send(midi_q[midi_tail][0], midi_q[midi_tail][1], midi_q[midi_tail][2]);
             midi_tail = (uint8_t)((midi_tail + 1) & 15);
         }
+        rc_poll(now);
 
         uint8_t raw_panel = panel_read();
         if (raw_panel == last_panel) stable_panel = raw_panel;
@@ -2111,6 +2243,8 @@ int main(void) {
                 jt_irq_on();
             } else if (kind == 0xB && event[2] == 1) {
                 mod_wheel = event[3];
+            } else if (kind == 0xB && remote_cc(event[2], event[3])) {
+                /* the editor's controls: see "remote control" above */
 #if CINEMA_DIAG && !defined(JT_HOST)
             } else if (kind == 0xB && event[2] == 110 && (event[3] & 0x40)) {
                 volatile uint32_t *acr = (volatile uint32_t *)0x40022000u;
