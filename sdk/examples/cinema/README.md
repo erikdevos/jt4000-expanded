@@ -233,7 +233,12 @@ poly aftertouch do the same. Notes played on the touch keys go out as USB MIDI.
 
 ## Limits
 
-The audio interrupt uses about half of its time with eight voices held. Eight notes at once
-reach 0.85 to 0.92 of full scale; three notes 0.5 to 0.7. Saved tweaks are read from the
-EEPROM the first time a preset is chosen, about 7 ms. Keys held while the synth switches on are
-ignored until released. A voice that is stolen glides to its new pitch.
+Measured on the synth with eight notes held on each of the 96 presets, the audio interrupt uses
+a median of 69 % of its time and at most 92 % (OBLIVION); no block took longer than its time. The
+flash is on 8 wait states, so the voice loop, the effects chain and the reverb are copied to RAM
+at start-up and run from there. If a block takes more than 92 % of its time, one voice is
+dropped per block, a releasing one first and then the quietest, so that the main loop is never
+starved; with eight notes on the heaviest presets a voice can drop out. Eight notes at once reach
+0.85 to 0.92 of full scale; three notes 0.5 to 0.7. Saved tweaks are read from the EEPROM every
+time a preset is chosen, about 7 ms. Keys held while the synth switches on are ignored until
+released. A voice that is stolen glides to its new pitch.
