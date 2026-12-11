@@ -544,22 +544,168 @@ static void arp_start(void) {
 
 /* A pulse wave whose width can move: the SDK's square is always half and half. The same
  * polyBLEP rounding of the two steps as the SDK uses, and the average taken out again. */
-static float blep_edge(float t, float dt) {
+static inline __attribute__((always_inline)) float blep_edge(float t, float dt) {
     if (t < dt) { t /= dt; return t + t - t * t - 1.0f; }
     if (t > 1.0f - dt) { t = (t - 1.0f) / dt; return t * t + t + t + 1.0f; }
     return 0.0f;
 }
 
-static float pulse_next(jt_osc_t *o, float w) {
-    float p = o->phase, dt = o->inc;
+/* ---- the voices, a block at a time ----
+ * The voice loop is the expensive part of this synth: eight voices, each with three oscillators,
+ * a filter and an envelope, 32,000 times a second. It used to run sample by sample through the
+ * SDK's functions, so every phase and filter state was loaded from memory and stored back for
+ * every sample. Now a voice runs a whole block with its state in registers and the maths written
+ * out inline, with one copy of the loop for each waveform. The sound is the same. */
+typedef struct {
+    float sub_gain, noise_gain, sync_amt;
+    float drive_in, drive_bias, drive_dc, drive_out, destroy_in, destroy_out;
+    float release_boost;                /* 1, or more while the CPU is short of time */
+    uint8_t wave, pulse, drive_on, destroy_on;
+} vmix_t;
+
+static inline __attribute__((always_inline)) float sclip(float x) {
+    if (x > 1.0f) x = 1.0f;
+    if (x < -1.0f) x = -1.0f;
+    return x * (1.5f - 0.5f * x * x);
+}
+
+static inline __attribute__((always_inline)) float wave_at(int w, float p, float dt) {
+    if (w == JT_WAVE_SAW) return 2.0f * p - 1.0f - blep_edge(p, dt);
+    if (w == JT_WAVE_SQUARE) {
+        float p2 = p + 0.5f;
+        if (p2 >= 1.0f) p2 -= 1.0f;
+        return (p < 0.5f ? 1.0f : -1.0f) + blep_edge(p, dt) - blep_edge(p2, dt);
+    }
+    return p < 0.5f ? 4.0f * p - 1.0f : 3.0f - 4.0f * p;
+}
+
+static inline __attribute__((always_inline)) float pulse_at(float p, float dt, float w) {
     float p2 = p - w;
     if (p2 < 0.0f) p2 += 1.0f;
-    float y = (p < w ? 1.0f : -1.0f) + blep_edge(p, dt) - blep_edge(p2, dt) - (2.0f * w - 1.0f);
-    p += dt;
-    if (p >= 1.0f) p -= 1.0f;
-    o->phase = p;
-    return y;
+    return (p < w ? 1.0f : -1.0f) + blep_edge(p, dt) - blep_edge(p2, dt) - (2.0f * w - 1.0f);
 }
+
+static inline __attribute__((always_inline)) void voice_block(
+        voice_t *v, float *restrict mix, int n, const vmix_t *P, float *peak, const int W, const int PULSE) {
+    uint32_t stage = v->amp.stage;
+    float lvl = v->amp.level;
+    const float ea = v->amp.a, ed = v->amp.d, es = v->amp.s;
+    float er = v->amp.r;
+    if (P->release_boost > 1.0f) {
+        er *= P->release_boost;
+        if (er > 0.5f) er = 0.5f;
+    }
+    float p0 = v->osc[0].phase, p1 = v->osc[1].phase, p2 = v->osc[2].phase;
+    const float d0 = v->osc[0].inc, d1 = v->osc[1].inc, d2 = v->osc[2].inc;
+    float s1 = v->filter.s1, s2 = v->filter.s2;
+    const float a1 = v->filter.a1, a2 = v->filter.a2, a3 = v->filter.a3;
+    const float gain = 0.16f + 0.84f * v->velocity * v->velocity;
+    const float pw = v->pw;
+    const float sub_gain = P->sub_gain, noise_gain = P->noise_gain, sync_amt = P->sync_amt;
+    const int drive_on = P->drive_on, destroy_on = P->destroy_on;
+    float pk = *peak;
+
+    for (int i = 0; i < n; i++) {
+        /* the amplitude envelope, as jt_env_next does it */
+        if (stage == 1) {
+            lvl += (1.2f - lvl) * ea;               /* aim past the top so the attack ends */
+            if (lvl >= 1.0f) { lvl = 1.0f; stage = 2; }
+        } else if (stage == 2) {
+            lvl += (es - lvl) * ed;
+        } else {
+            lvl -= lvl * er;
+            if (lvl < 0.0003f) { lvl = 0.0f; stage = 0; }
+        }
+        if (lvl > pk) pk = lvl;
+        /* A release this quiet (under -56 dB) is inaudible: free the voice now instead of at
+         * -70 dB, which with a long release is seconds later and keeps eight voices busy. */
+        if (stage == 3 && lvl < 0.0015f) { lvl = 0.0f; stage = 0; }
+        if (stage == 0) break;
+
+        float a, b;
+        const float before = p0;
+        if (PULSE) a = pulse_at(p0, d0, pw); else a = wave_at(W, p0, d0);
+        p0 += d0;
+        if (p0 >= 1.0f) p0 -= 1.0f;
+        if (sync_amt > 0.0f && p0 < before) {
+            /* A wrapped: restart B where it would be that far into its own cycle */
+            float ph = p0 * (d1 / d0);
+            p1 = ph - (float)(int)ph;
+        }
+        if (PULSE) b = pulse_at(p1, d1, 1.0f - pw); else b = wave_at(W, p1, d1);
+        p1 += d1;
+        if (p1 >= 1.0f) p1 -= 1.0f;
+        float x = (a + b) * 0.62f;
+        if (sub_gain > 0.0f) {
+            x += (p2 < 0.5f ? 4.0f * p2 - 1.0f : 3.0f - 4.0f * p2) * sub_gain;
+            p2 += d2;
+            if (p2 >= 1.0f) p2 -= 1.0f;
+        }
+        if (noise_gain > 0.0f) x += jt_rand() * noise_gain;
+
+        /* the voice filter: the state variable filter of jt_svf_next, low-pass output */
+        const float v3 = sclip(x) - s2;
+        const float v1 = a1 * s1 + a2 * v3;
+        const float v2 = s2 + a2 * s1 + a3 * v3;
+        s1 = 2.0f * v1 - s1;
+        s2 = 2.0f * v2 - s2;
+        float f = v2;
+
+        /* Drive and destroy come after the voice filter. Before it, the cutoff took the new
+         * harmonics away again and the effect was barely audible. The knob's analog filter
+         * still follows, so the cutoff knob tames the buzz. */
+        if (drive_on | destroy_on) {
+            float y = f * 2.0f;
+            if (drive_on) y = (sclip(y * P->drive_in + P->drive_bias) - P->drive_dc) * P->drive_out;
+            if (destroy_on) {
+                /* A wavefolder: a triangle of period 4 that folds the signal back each
+                 * time it passes +-1, so a lot of gain makes many folds and harmonics
+                 * that are not harmonic. A hard clip on top makes it squarer. */
+                float t = y * P->destroy_in * 0.25f + 64.25f;
+                float fr = t - (float)(int)t;
+                y = (1.0f - __builtin_fabsf(fr * 4.0f - 2.0f)) * 1.6f;
+                if (y > 1.0f) y = 1.0f;
+                else if (y < -1.0f) y = -1.0f;
+                y *= P->destroy_out;
+            }
+            f = y * 0.8f;
+        }
+        mix[i] += f * lvl * gain;
+    }
+
+    v->amp.level = lvl;
+    v->amp.stage = (uint8_t)stage;
+    v->osc[0].phase = p0;
+    v->osc[1].phase = p1;
+    v->osc[2].phase = p2;
+    v->filter.s1 = s1;
+    v->filter.s2 = s2;
+    *peak = pk;
+}
+
+static __attribute__((noinline)) void mix_voice(voice_t *v, float *restrict mix, int n, const vmix_t *P, float *peak) {
+    if (P->pulse) voice_block(v, mix, n, P, peak, JT_WAVE_SQUARE, 1);
+    else if (P->wave == JT_WAVE_SAW) voice_block(v, mix, n, P, peak, JT_WAVE_SAW, 0);
+    else if (P->wave == JT_WAVE_SQUARE) voice_block(v, mix, n, P, peak, JT_WAVE_SQUARE, 0);
+    else voice_block(v, mix, n, P, peak, JT_WAVE_TRIANGLE, 0);
+}
+
+/* How long a block takes, in CPU cycles: the Cortex-M4's cycle counter (DWT). The simulator and
+ * the host build have none and read zero. A block must finish in 5312 * 64 cycles. */
+static volatile uint32_t load_last, load_peak;
+/* With CINEMA_DIAG on, the synth reports how busy it is over USB MIDI every half second, as a
+ * SysEx: F0 7D 01, the worst block and the last block in hundreds of cycles (two 7-bit bytes
+ * each), the number of sounding voices, whether the load shedding is on, the preset, and the
+ * flash controller's ACR register (five 7-bit bytes), then F7. CC 110 with bit 6 set and the
+ * low three bits as PRFTEN, ICEN and DCEN switches the flash prefetch and caches, to try what
+ * they do without flashing again. */
+#define CINEMA_DIAG 1
+static uint8_t shed;
+#ifdef JT_HOST
+static inline uint32_t cycle_count(void) { return 0; }
+#else
+static inline uint32_t cycle_count(void) { return *(volatile uint32_t *)0xE0001004u; }
+#endif
 
 static void render(int16_t *out, int n) {
     static uint32_t sample_in_step, step_index = STEPS - 1;
@@ -574,6 +720,15 @@ static void render(int16_t *out, int n) {
     static float ap_x[4], ap_y[4], ph_last;
     static float crush_held;
     static uint32_t crush_count;
+
+    const uint32_t t_start = cycle_count();
+    /* When the last block used more than 85 % of the time, let the voices that are fading out fade
+     * four times faster until it is under 60 %. A tail that is cut short costs less than a glitch. */
+    {
+        const uint32_t budget = (170000000u / JT_SAMPLE_RATE) * (uint32_t)JT_AUDIO_BLOCK;
+        if (load_last > budget / 100u * 85u) shed = 1;
+        else if (load_last < budget / 100u * 60u) shed = 0;
+    }
 
     audio_samples += (uint32_t)n;
     uint32_t step_samples = (uint32_t)(JT_SAMPLE_RATE * 15u) / tempo;
@@ -706,6 +861,52 @@ static void render(int16_t *out, int n) {
         lim_makeup = 1.0f;
     }
 
+    /* Sequencer steps and arpeggiator notes start here, at the top of the block and before the
+     * voices' pitches and filters are worked out for it: up to 2 ms early, and with the right
+     * settings from the first sample. The counters still advance one sample at a time. */
+    for (int i = 0; i < n; i++) {
+        if (stop_pending) {
+            sequence_note_off();
+            sequence_note_active = 0;
+            stop_pending = 0;
+        }
+        if (start_pending) {
+            sequence_note_off();
+            sample_in_step = 0;
+            start_pending = 0;
+            step_index = 0;
+            playing_step = step_index;
+            start_step((int)step_index);
+            sequence_note_active = (uint32_t)step_active((int)step_index);
+        } else if (transport && ++sample_in_step >= step_samples) {
+            sample_in_step -= step_samples;
+            step_index = (step_index + 1) & (STEPS - 1);
+            playing_step = step_index;
+            start_step((int)step_index);
+            sequence_note_active = (uint32_t)step_active((int)step_index);
+        }
+
+        if (g_arp && arp_mask) {
+            if (++arp_count >= arp_step) {
+                arp_count = 0;
+                arp_release();
+                arp_start();
+            } else if (arp_open && arp_count >= arp_gate) {
+                arp_release();
+            }
+        } else {
+            arp_release();
+            arp_count = arp_step;           /* the first note of the next gesture starts at once */
+            arp_fresh = 1;
+        }
+
+        uint32_t gate_samples = step_samples * 72u / 100u;
+        if (sequence_note_active && sample_in_step >= gate_samples) {
+            sequence_note_off();
+            sequence_note_active = 0;
+        }
+    }
+
     for (int v = 0; v < VOICES; v++) {
         voice_t *voice = &voices[v];
         voice->note += (voice->target - voice->note) * voice->glide;
@@ -749,99 +950,33 @@ static void render(int16_t *out, int n) {
         jt_svf_set(&voice->filter, jt_note_hz(cutoff), resonance, SR);
     }
 
-    for (int i = 0; i < n; i++) {
-        if (stop_pending) {
-            sequence_note_off();
-            sequence_note_active = 0;
-            stop_pending = 0;
-        }
-        if (start_pending) {
-            sequence_note_off();
-            sample_in_step = 0;
-            start_pending = 0;
-            step_index = 0;
-            playing_step = step_index;
-            start_step((int)step_index);
-            sequence_note_active = (uint32_t)step_active((int)step_index);
-        } else if (transport && ++sample_in_step >= step_samples) {
-            sample_in_step -= step_samples;
-            step_index = (step_index + 1) & (STEPS - 1);
-            playing_step = step_index;
-            start_step((int)step_index);
-            sequence_note_active = (uint32_t)step_active((int)step_index);
-        }
-
-        if (g_arp && arp_mask) {
-            if (++arp_count >= arp_step) {
-                arp_count = 0;
-                arp_release();
-                arp_start();
-            } else if (arp_open && arp_count >= arp_gate) {
-                arp_release();
-            }
-        } else {
-            arp_release();
-            arp_count = arp_step;           /* the first note of the next gesture starts at once */
-            arp_fresh = 1;
-        }
-
-        uint32_t gate_samples = step_samples * 72u / 100u;
-        if (sequence_note_active && sample_in_step >= gate_samples) {
-            sequence_note_off();
-            sequence_note_active = 0;
-        }
-
-        float mix = 0.0f;
+    float mixbuf[JT_AUDIO_BLOCK];
+    for (int i = 0; i < n; i++) mixbuf[i] = 0.0f;
+    {
+        vmix_t P;
+        P.sub_gain = sub_gain;
+        P.noise_gain = noise_gain;
+        P.sync_amt = sync_amt;
+        P.drive_in = drive_in;
+        P.drive_bias = drive_bias;
+        P.drive_dc = drive_dc;
+        P.drive_out = drive_out;
+        P.destroy_in = destroy_in;
+        P.destroy_out = destroy_out;
+        P.release_boost = shed ? 4.0f : 1.0f;
+        P.wave = (uint8_t)(patch.wave == WAVE_SAW ? JT_WAVE_SAW : patch.wave == WAVE_SQUARE ? JT_WAVE_SQUARE : JT_WAVE_TRIANGLE);
+        P.pulse = (uint8_t)pulse_on;
+        P.drive_on = (uint8_t)drive_on;
+        P.destroy_on = (uint8_t)destroy_on;
         for (int v = 0; v < VOICES; v++) {
             voice_t *voice = &voices[v];
-            float env = jt_env_next(&voice->amp);
-            if (env > peak_env) peak_env = env;
-            if (voice->amp.stage == 3 && env < 0.0015f) {
-                /* A release this quiet (under -56 dB) is inaudible: free the voice now instead of at
-                 * -70 dB, which with a long release is seconds later and keeps eight voices busy. */
-                voice->amp.level = 0.0f;
-                voice->amp.stage = 0;
-            }
-            if (voice->owner >= 0) voice->held_samples++;
-            if (voice->amp.stage == 0) continue;
-
-            float a, b;
-            float before = voice->osc[0].phase;
-            if (pulse_on) a = pulse_next(&voice->osc[0], voice->pw);
-            else a = jt_osc_next(&voice->osc[0]);
-            if (sync_amt > 0.0f && voice->osc[0].phase < before) {
-                /* A wrapped: restart B where it would be that far into its own cycle */
-                float ph = voice->osc[0].phase * (voice->osc[1].inc / voice->osc[0].inc);
-                voice->osc[1].phase = ph - (float)(int)ph;
-            }
-            if (pulse_on) b = pulse_next(&voice->osc[1], 1.0f - voice->pw);
-            else b = jt_osc_next(&voice->osc[1]);
-            float sub = jt_osc_next(&voice->osc[2]);
-            float wave = jt_softclip((a + b) * 0.62f + sub * sub_gain + (noise_gain > 0.0f ? jt_rand() * noise_gain : 0.0f));
-            float level = 0.16f + 0.84f * voice->velocity * voice->velocity;
-            float filtered = jt_svf_next(&voice->filter, wave);
-            /* Drive and destroy come after the voice filter. Before it, the cutoff took the new
-             * harmonics away again and the effect was barely audible. The knob's analog filter
-             * still follows, so the cutoff knob tames the buzz. */
-            if (drive_on || destroy_on) {
-                float x = filtered * 2.0f;
-                if (drive_on)
-                    x = (jt_softclip(x * drive_in + drive_bias) - drive_dc) * drive_out;
-                if (destroy_on) {
-                    /* A wavefolder: a triangle of period 4 that folds the signal back each
-                     * time it passes +-1, so a lot of gain makes many folds and harmonics
-                     * that are not harmonic. A hard clip on top makes it squarer. */
-                    float t = x * destroy_in * 0.25f + 64.25f;
-                    float f = t - (float)(int)t;
-                    x = (1.0f - __builtin_fabsf(f * 4.0f - 2.0f)) * 1.6f;       /* the same triangle without a branch */
-                    if (x > 1.0f) x = 1.0f;
-                    else if (x < -1.0f) x = -1.0f;
-                    x *= destroy_out;
-                }
-                filtered = x * 0.8f;
-            }
-            mix += filtered * env * level;
+            if (voice->owner >= 0) voice->held_samples += (uint32_t)n;
+            if (voice->amp.stage != 0) mix_voice(voice, mixbuf, n, &P, &peak_env);
         }
+    }
+
+    for (int i = 0; i < n; i++) {
+        float mix = mixbuf[i];
 
         float dry = mix * 0.24f;
         if (patch.crush) {
@@ -936,6 +1071,11 @@ static void render(int16_t *out, int n) {
         }
     }
     filter_envelope = decay_rate > 0.0f ? peak_fe : peak_env;
+    {
+        const uint32_t took = cycle_count() - t_start;
+        load_last = took;
+        if (took > load_peak) load_peak = took;
+    }
 }
 
 /* ---- panel ---- */
@@ -1593,10 +1733,16 @@ int main(void) {
     int knob_value[2] = {650, 260}, knob_owned[2] = {0, 0};
     int32_t encoder_last, encoder_remainder = 0;
     uint8_t event[4], last_leds = 0xFF;
-    uint32_t frame = 0, select_down_at = 0, settings_down_at = 0;
+    uint32_t frame = 0, select_down_at = 0, settings_down_at = 0, last_diag = 0;
 
     jt_init();
     jt_usb_init();
+#ifndef JT_HOST
+    /* The cycle counter that times every block (ARMv7-M Architecture Reference Manual, C1.8). */
+    *(volatile uint32_t *)0xE000EDFCu |= 1u << 24;      /* DEMCR.TRCENA */
+    *(volatile uint32_t *)0xE0001004u = 0;               /* DWT_CYCCNT */
+    *(volatile uint32_t *)0xE0001000u |= 1u;             /* DWT_CTRL.CYCCNTENA */
+#endif
     for (int i = 0; i < STEPS; i++) pattern[i] = REST_STEP;
     setup_load();
     for (int i = 0; i < VOICES; i++) {
@@ -1637,6 +1783,23 @@ int main(void) {
     for (;;) {
         jt_delay_ms(10);
         uint32_t now = now_ms();
+
+#if CINEMA_DIAG
+        if (now - last_diag >= 500) {
+            last_diag = now;
+            uint32_t peak = load_peak / 100u, last = load_last / 100u;
+            load_peak = 0;
+            uint32_t acr = *(volatile uint32_t *)0x40022000u;
+            uint8_t active = 0;
+            for (int i = 0; i < VOICES; i++) active = (uint8_t)(active + (voices[i].amp.stage != 0));
+            uint8_t m[16] = {0xF0, 0x7D, 0x01, (uint8_t)((peak >> 7) & 0x7F), (uint8_t)(peak & 0x7F),
+                             (uint8_t)((last >> 7) & 0x7F), (uint8_t)(last & 0x7F), active, shed,
+                             (uint8_t)(preset_index & 0x7F), (uint8_t)((acr >> 28) & 0x7F),
+                             (uint8_t)((acr >> 21) & 0x7F), (uint8_t)((acr >> 14) & 0x7F),
+                             (uint8_t)((acr >> 7) & 0x7F), (uint8_t)(acr & 0x7F), 0xF7};
+            jt_midi_send_sysex(m, 16);
+        }
+#endif
 
         while (midi_tail != midi_head) {
             jt_midi_send(midi_q[midi_tail][0], midi_q[midi_tail][1], midi_q[midi_tail][2]);
@@ -1760,6 +1923,11 @@ int main(void) {
                 jt_irq_on();
             } else if (kind == 0xB && event[2] == 1) {
                 mod_wheel = event[3];
+#if CINEMA_DIAG && !defined(JT_HOST)
+            } else if (kind == 0xB && event[2] == 110 && (event[3] & 0x40)) {
+                volatile uint32_t *acr = (volatile uint32_t *)0x40022000u;
+                *acr = (*acr & ~0x700u) | ((uint32_t)(event[3] & 7) << 8);
+#endif
             } else if (kind == 0xC) {
                 if (event[2] < PRESETS) load_preset(event[2]);
             } else if (kind == 0xD) {
