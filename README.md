@@ -82,6 +82,9 @@ from Music Tribe's update server the way SynthTribe does.
 | `just sim <name>` | Run the ARM binary in the simulator and print the display |
 | `just words <name>` | Rebuild a firmware's speech from its `words.txt` |
 | `just fetch`, `just stock` | Download, and flash, the stock firmware |
+| `just editor` | Browser editor for `cinema`: patch editor, preset pop-up and map, step editor, remote control over USB (Chrome or Edge), and a simulator of the synth in the page (needs `emcc`) |
+| `just check-remote` | Check `cinema`'s editor protocol in the host build |
+| `just check-wasm` | Check that the editor's browser simulator sounds like the host build (needs `emcc` and `node`) |
 | `just check` | Lint the tools and build every example |
 
 Without `just`, the same builds are `make` targets inside `sdk/`; see
@@ -176,7 +179,7 @@ firmware, with `uv run tools/sysex.py dump presets -o dumps/all-presets.syx`.
 | Path | Content |
 |---|---|
 | `sdk/` | The SDK, its examples and its own README |
-| `tools/` | `fwfetch.py` (download stock firmware), `flash.py` (flasher), `fwpack.py` (packaging, encryption), `emu.py` (simulator), `sysex.py` (talk to stock firmware), `riff.py` (MIDI file to riff for `examples/trance`), `lpcwords.py` (word list to LPC speech), `panel.py` (the synth in a window) |
+| `tools/` | `fwfetch.py` (download stock firmware), `flash.py` (flasher), `fwpack.py` (packaging, encryption), `emu.py` (simulator), `sysex.py` (talk to stock firmware), `riff.py` (MIDI file to riff for `examples/trance`), `lpcwords.py` (word list to LPC speech), `panel.py` (the synth in a window), `editor/` and `cinema_data.py` (the browser editor for `cinema` and the generator of its data) |
 | `docs/` | `HARDWARE.md` (pins, parts), `BOOTLOADER.md` (start-up rules, update protocol), `FIRMWARE.md` (image format, encryption), `SYSEX.md`, `FIRMWARE-MAP.md` (stock firmware internals, preset format, EEPROM layout, CC map), `VERSIONS.md`, `ROADMAP.md`, `PRIOR-WORK.md`, `shots/` (pictures from `panel.py`) |
 | `firmware/` | Empty until you run `tools/fwfetch.py` (`--all --decrypt` for every version, decrypted, as the Ghidra scripts expect) |
 | `ghidra/` | Scripts and named symbols for reading the stock firmware |

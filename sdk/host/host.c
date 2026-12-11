@@ -10,9 +10,24 @@
  * is a digital stand-in here (jt_filter's two numbers drive a four-pole low-pass). Check
  * anything timing- or hardware-sensitive with tools/emu.py, which runs the real ARM binary.
  */
-#include <pthread.h>
 #include <string.h>
+
+#ifdef __EMSCRIPTEN__
+/* The same firmware in a browser tab (`make wasm`, tools/editor/sim-worklet.js). There are no
+ * threads there, so the firmware's main() is a coroutine: jt_delay_ms parks it with Asyncify
+ * (`jt_wasm_yield`, provided by the page) and jt_host_audio runs it (`jt_wasm_run_firmware`)
+ * until it parks again. Only one of the two runs at a time, so the locks are not needed. */
+#include <emscripten.h>
+typedef int pthread_mutex_t;
+#define PTHREAD_MUTEX_INITIALIZER 0
+#define pthread_mutex_lock(m) ((void)(m))
+#define pthread_mutex_unlock(m) ((void)(m))
+void jt_wasm_yield(void);
+void jt_wasm_run_firmware(void);
+#else
+#include <pthread.h>
 #include <time.h>
+#endif
 
 #include "jt4000.h"
 #include "jt_dsp.h"
@@ -22,7 +37,9 @@ extern uint8_t jt_oled_fb[JT_OLED_W * JT_OLED_H / 8];
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;        /* the clock and the display */
 static pthread_mutex_t irq = PTHREAD_MUTEX_INITIALIZER;         /* stands in for "interrupts off" */
+#ifndef __EMSCRIPTEN__
 static pthread_cond_t moved = PTHREAD_COND_INITIALIZER;
+#endif
 static uint64_t blocks;                     /* 2 ms each, counted as the host pulls sound */
 static bool waiting;                        /* the firmware is asleep in jt_delay_ms */
 static bool strict = true;                  /* the sound waits for the firmware to catch up */
@@ -59,6 +76,15 @@ int jt_board(void) { return JT_BOARD_MICRO; }
 void jt_poll_escape(void) {}
 
 void jt_delay_ms(uint32_t ms) {
+#ifdef __EMSCRIPTEN__
+    uint64_t until = blocks + (ms + 1) / 2;
+    if (until == blocks) until++;
+    while (blocks < until) {
+        waiting = true;
+        jt_wasm_yield();
+    }
+    waiting = false;
+#else
     pthread_mutex_lock(&lock);
     uint64_t until = blocks + (ms + 1) / 2;
     if (until == blocks) until++;
@@ -69,6 +95,7 @@ void jt_delay_ms(uint32_t ms) {
     }
     waiting = false;
     pthread_mutex_unlock(&lock);
+#endif
 }
 
 static void stop_here(void) {               /* a reset on the synth: here the firmware just stops */
@@ -140,10 +167,44 @@ bool jt_midi_get(uint8_t ev[4]) {
     midi_r++;
     return true;
 }
-void jt_midi_send(uint8_t status, uint8_t d1, uint8_t d2) { (void)status; (void)d1; (void)d2; }
-void jt_midi_send_sysex(const uint8_t *msg, int n) { (void)msg; (void)n; }
+/* What the firmware sends is kept as the bytes a MIDI port would carry, so a script can read
+ * it with jt_host_midi_out: channel messages as they are, SysEx as one F0 ... F7 run. */
+static uint8_t out_q[4096];
+static volatile unsigned out_r, out_w;
+static void out_byte(uint8_t b) {
+    if (out_w - out_r < sizeof out_q) out_q[out_w++ % sizeof out_q] = b;
+}
+void jt_midi_send(uint8_t status, uint8_t d1, uint8_t d2) {
+    out_byte(status);
+    out_byte(d1);
+    if ((status & 0xE0) != 0xC0) out_byte(d2);          /* program change and pressure have one data byte */
+}
+void jt_midi_send_sysex(const uint8_t *msg, int n) {
+    for (int i = 0; i < n; i++) out_byte(msg[i]);
+}
+/* Copies up to max bytes the firmware has sent since the last call; returns how many. */
+int jt_host_midi_out(uint8_t *buf, int max) {
+    int n = 0;
+    while (out_r != out_w && n < max) buf[n++] = out_q[out_r++ % sizeof out_q];
+    return n;
+}
 
 /* ---- what the window calls ---- */
+#ifdef __EMSCRIPTEN__
+/* The page calls this to start the firmware, and again to carry on after each park. */
+EMSCRIPTEN_KEEPALIVE void jt_wasm_firmware(void) { jt_firmware_main(); }
+void jt_host_start(void) {}                 /* the firmware starts with the first sound */
+
+/* The firmware runs on a stack of its own, so the page can switch between it and the audio's. */
+static uint8_t fw_stack[1 << 17] __attribute__((aligned(16)));
+static uint8_t io_buf[4096];
+static int16_t pcm_buf[1024];
+static uint8_t park_buf[1 << 16];           /* where Asyncify keeps the firmware's frames while it is parked */
+EMSCRIPTEN_KEEPALIVE uint8_t *jt_wasm_stack_top(void) { return fw_stack + sizeof fw_stack; }
+EMSCRIPTEN_KEEPALIVE uint8_t *jt_wasm_io(void) { return io_buf; }          /* 4096 bytes to exchange MIDI and pixels */
+EMSCRIPTEN_KEEPALIVE int16_t *jt_wasm_pcm(void) { return pcm_buf; }        /* 1024 samples */
+EMSCRIPTEN_KEEPALIVE uint8_t *jt_wasm_park(void) { return park_buf; }      /* 65536 bytes */
+#else
 static void *run(void *arg) {
     (void)arg;
     jt_firmware_main();
@@ -155,6 +216,7 @@ void jt_host_start(void) {
     pthread_create(&thread, 0, run, 0);
     pthread_detach(thread);
 }
+#endif
 
 /* strict: sound waits for the firmware to finish its turn (for rendering to a file).
  * Not strict: it waits a millisecond at most (for playing live). */
@@ -217,6 +279,10 @@ void jt_host_audio(int16_t *out, int frames) {
     static int have, at;
     for (int i = 0; i < frames; i++) {
         if (at >= have) {
+#ifdef __EMSCRIPTEN__
+            (void)strict;
+            while (!waiting) jt_wasm_run_firmware();        /* let the firmware catch up, as in strict mode */
+#else
             pthread_mutex_lock(&lock);
             if (strict) {
                 while (!waiting) pthread_cond_wait(&moved, &lock);
@@ -228,6 +294,7 @@ void jt_host_audio(int16_t *out, int frames) {
                 pthread_cond_timedwait(&moved, &lock, &until);
             }
             pthread_mutex_unlock(&lock);
+#endif
 
             memset(block, 0, sizeof block);
             pthread_mutex_lock(&irq);
@@ -241,7 +308,9 @@ void jt_host_audio(int16_t *out, int frames) {
             pthread_mutex_lock(&lock);
             blocks++;
             waiting = false;
+#ifndef __EMSCRIPTEN__
             pthread_cond_broadcast(&moved);
+#endif
             pthread_mutex_unlock(&lock);
         }
         out[i] = block[at++];

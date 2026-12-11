@@ -45,6 +45,20 @@ $(HOSTLIB): src/dsp.c src/lpc.c src/menu.c src/oled.c src/store.c host/host.c $(
 	cc -O2 -g -shared -fPIC -DJT_HOST -Dmain=jt_firmware_main -Wall -Wextra -Wno-override-init -Wno-initializer-overrides \
 	   -Iinclude src/dsp.c src/lpc.c src/menu.c src/oled.c src/store.c host/host.c $(wildcard examples/$(APP)/*.c) -lpthread -o $@
 
+# The same source once more, for a browser tab: WebAssembly that tools/editor/sim-worklet.js runs
+# in an AudioWorklet. Needs Emscripten (brew install emscripten). The firmware's main() parks and
+# resumes with Asyncify, see host/host.c.
+WASM := build/wasm/$(APP).wasm
+wasm: $(WASM)
+$(WASM): src/dsp.c src/lpc.c src/menu.c src/oled.c src/store.c host/host.c $(wildcard examples/$(APP)/*.c) include/*.h $(wildcard examples/$(APP)/*.h)
+	@mkdir -p build/wasm
+	emcc -O2 -DJT_HOST -Dmain=jt_firmware_main -Wall -Wextra -Wno-override-init -Wno-initializer-overrides \
+	   -Iinclude src/dsp.c src/lpc.c src/menu.c src/oled.c src/store.c host/host.c $(wildcard examples/$(APP)/*.c) \
+	   --no-entry -sSTANDALONE_WASM -sASYNCIFY -sASYNCIFY_IMPORTS=jt_wasm_yield -sERROR_ON_UNDEFINED_SYMBOLS=0 \
+	   -sINITIAL_MEMORY=4MB -sALLOW_MEMORY_GROWTH=0 -sSTACK_SIZE=256KB \
+	   -sEXPORTED_FUNCTIONS=_jt_wasm_firmware,_jt_wasm_stack_top,_jt_wasm_io,_jt_wasm_pcm,_jt_wasm_park,_jt_host_audio,_jt_host_midi,_jt_host_midi_out,_jt_host_input,_jt_host_display,_jt_host_leds,_jt_host_start,_emscripten_stack_get_current,__emscripten_stack_restore \
+	   -o $@
+
 new:
 	@test ! -e examples/$(APP) || { echo "examples/$(APP) already exists"; exit 1; }
 	cp -R examples/hello examples/$(APP)
@@ -53,4 +67,4 @@ new:
 clean:
 	rm -rf build
 
-.PHONY: all flash sim new clean host
+.PHONY: all flash sim new clean host wasm

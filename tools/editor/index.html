@@ -1,0 +1,1507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JT-4000 Cinema editor</title>
+<style>
+:root {
+  --bg: #0e1013; --panel: #171a1f; --panel2: #1d2127; --line: #2a2f37; --line2: #373d47;
+  --text: #e8eaed; --muted: #959ca8; --amber: #f5a524; --amber-d: #5a3d0b; --cyan: #4cc2d9; --cyan-d: #124a56;
+  --red: #ff6b5e; --green: #5fd08a;
+  --f-PAD: #7c9cff; --f-STR: #b48cff; --f-BRS: #ffb454; --f-KEY: #6fd6c5; --f-BAS: #ff7a7a;
+  --f-LED: #ffd966; --f-FX: #8fe388; --f-DRM: #7ec8ff; --f-CIN: #e57ad1; --f-RET: #ff9a5c; --f-USR: #c0c6d0;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.app { display: grid; grid-template-rows: 54px auto minmax(0, 1fr) 112px; height: 100vh; min-width: 1100px; }
+
+/* header */
+header { display: flex; align-items: center; gap: 16px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.brand { font-weight: 700; letter-spacing: .04em; white-space: nowrap; }
+.brand small { color: var(--muted); font-weight: 400; letter-spacing: 0; margin-left: 6px; }
+.pager { display: flex; align-items: stretch; gap: 4px; }
+.pager .arrow { width: 32px; background: var(--panel2); border: 1px solid var(--line2); border-radius: 6px; font-size: 16px; }
+.now { display: flex; align-items: baseline; gap: 10px; padding: 4px 14px; background: #0a0c0e; border: 1px solid var(--line2); border-radius: 6px; font-family: var(--mono); min-width: 300px; text-align: left; }
+.now:hover, .pager .arrow:hover { border-color: var(--amber); }
+.now .num { color: var(--amber); font-size: 18px; }
+.now .nm { font-size: 18px; letter-spacing: .06em; }
+.now .fam { color: var(--muted); font-size: 11px; }
+.now .more { margin-left: auto; color: var(--muted); font-size: 11px; font-family: system-ui, sans-serif; white-space: nowrap; }
+.now > span { white-space: nowrap; }
+@media (max-width: 1300px) { .now .fam, .now .more { display: none; } .now { min-width: 0; } header { gap: 10px; } }
+.chip { font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--amber-d); color: var(--amber); background: #2a1d06; }
+.chip[hidden] { display: none; }
+.spacer { flex: 1; }
+.conn { display: flex; align-items: center; gap: 8px; }
+.lamp { width: 10px; height: 10px; border-radius: 50%; background: #555c66; }
+.lamp.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
+.lamp.on.sim { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+.conn select { background: var(--panel2); border: 1px solid var(--line2); border-radius: 5px; padding: 4px 6px; max-width: 160px; }
+.btn { background: var(--panel2); border: 1px solid var(--line2); border-radius: 5px; padding: 5px 11px; white-space: nowrap; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--amber); color: #1a1100; border-color: var(--amber); font-weight: 600; }
+.btn.danger:hover { border-color: var(--red); color: var(--red); }
+.btn.sm { padding: 3px 8px; font-size: 12px; }
+.btn[aria-pressed="true"] { background: var(--cyan-d); border-color: var(--cyan); color: var(--text); }
+.cpu { width: 140px; }
+.cpu .bar { height: 8px; background: #0a0c0e; border: 1px solid var(--line); border-radius: 4px; display: flex; overflow: hidden; }
+.cpu .bar i { display: block; height: 100%; }
+.cpu .txt { font-family: var(--mono); font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; margin-top: 2px; }
+
+/* info strip */
+.info { display: grid; grid-template-columns: 1.15fr 1.7fr 1.15fr 1fr; gap: 0; background: #12151a; border-bottom: 1px solid var(--line); }
+.ig { padding: 7px 14px 8px; border-right: 1px solid var(--line); min-width: 0; }
+.ig:last-child { border-right: none; }
+.ig h2 { margin-bottom: 5px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.ci { font-family: var(--mono); font-size: 11px; padding: 2px 7px; border: 1px solid var(--line2); border-radius: 4px; background: var(--panel2); white-space: nowrap; }
+.ci b { font-weight: 400; color: var(--muted); margin-right: 5px; font-family: system-ui, sans-serif; }
+.ci.fx { border-color: var(--cyan-d); background: #0f2a31; color: var(--cyan); cursor: pointer; }
+.ci.fx b { color: #7fb4bf; }
+.ci.ok { border-color: #1f5a3a; color: var(--green); }
+.ci.warn { border-color: var(--amber-d); color: var(--amber); }
+.ci.none { color: var(--muted); }
+
+h2 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); margin: 0 0 8px; }
+h3 { font-size: 12px; font-weight: 600; margin: 0 0 6px; }
+
+/* banner, tabs */
+main { overflow: auto; min-width: 0; display: flex; flex-direction: column; }
+.banner { background: #2a1d06; color: #ffd9a0; border-bottom: 1px solid var(--amber-d); padding: 6px 14px; font-size: 12px; }
+.banner[hidden] { display: none; }
+.tabs { display: flex; gap: 2px; padding: 8px 14px 0; border-bottom: 1px solid var(--line); background: var(--bg); position: sticky; top: 0; z-index: 5; }
+.tab { background: transparent; border: 1px solid transparent; border-bottom: none; padding: 7px 18px; border-radius: 6px 6px 0 0; color: var(--muted); white-space: nowrap; }
+.tab[aria-selected="true"] { background: var(--panel); border-color: var(--line); color: var(--text); margin-bottom: -1px; }
+.view { padding: 14px; }
+.view[hidden] { display: none; }
+.tools { display: flex; gap: 6px; align-items: center; justify-content: flex-end; margin: -2px 0 12px; }
+
+.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+.card > h2 { display: flex; justify-content: space-between; align-items: center; }
+.card > h2 span { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 11px; }
+.ctls { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; }
+.ctl { min-width: 0; }
+.ctl .lab { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; gap: 6px; }
+.ctl .lab b { font-weight: 500; cursor: help; }
+.ctl .lab output { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.ctl.mod .lab b::after { content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--amber); margin-left: 5px; vertical-align: middle; }
+.ctl.active .lab output { color: var(--cyan); }
+.ctl.focus { outline: 1px solid var(--cyan); outline-offset: 3px; border-radius: 3px; }
+.ctl.pulse { animation: pulse 1.2s; }
+@keyframes pulse { 0%, 60% { outline: 2px solid var(--amber); outline-offset: 4px; } 100% { outline: 2px solid transparent; outline-offset: 4px; } }
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 20px; background: transparent; margin: 0; }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--cyan) var(--p, 0%), #2a2f37 var(--p, 0%)); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: #dfe3e8; border: 2px solid #0e1013; }
+input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: #2a2f37; }
+input[type=range]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--cyan); }
+input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: #dfe3e8; border: 2px solid #0e1013; }
+.seg { display: flex; border: 1px solid var(--line2); border-radius: 5px; overflow: hidden; }
+.seg button { flex: 1; background: transparent; border: none; border-right: 1px solid var(--line2); padding: 5px 4px; font-size: 11px; color: var(--muted); }
+.seg button:last-child { border-right: none; }
+.seg button[aria-pressed="true"] { background: var(--amber); color: #1a1100; font-weight: 600; }
+.switch { background: var(--panel2); border: 1px solid var(--line2); border-radius: 11px; width: 38px; height: 20px; position: relative; padding: 0; flex: none; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: left .12s; }
+.switch[aria-pressed="true"] { background: var(--cyan-d); border-color: var(--cyan); }
+.switch[aria-pressed="true"]::after { left: 20px; background: var(--cyan); }
+.ctl.sw .lab { align-items: center; }
+
+canvas { display: block; width: 100%; background: #0a0c0e; border: 1px solid var(--line); border-radius: 5px; }
+.cap { font-size: 10px; color: var(--muted); margin-top: 3px; }
+.envs { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin-bottom: 8px; }
+.envs button { background: var(--panel2); border: 1px solid var(--line2); border-radius: 4px; padding: 2px 0 3px; font-size: 9px; color: var(--muted); font-family: var(--mono); }
+.envs button canvas { border: none; background: transparent; height: 22px; }
+.envs button[aria-pressed="true"] { border-color: var(--amber); color: var(--amber); background: #2a1d06; }
+
+.flow { display: flex; flex-wrap: wrap; align-items: stretch; }
+.flow .stage { display: flex; align-items: center; }
+.flow .stage + .stage::before { content: ""; width: 7px; height: 1px; background: var(--line2); }
+.node { background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px 4px; text-align: left; position: relative; overflow: hidden; }
+.node .nn { font-size: 10px; letter-spacing: .05em; color: var(--muted); display: block; }
+.node .nv { font-family: var(--mono); font-size: 10px; color: #5c6470; display: block; }
+.node i { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--cyan); width: var(--w, 0%); }
+.node.fixed .nn { color: #b7bdc7; }
+.node.on { border-color: var(--cyan); background: #0f2a31; }
+.node.on .nn { color: var(--text); }
+.node.on .nv { color: var(--cyan); }
+.node.anchor { border-style: dashed; }
+.flow-label { font-size: 10px; color: var(--muted); margin: 8px 0 4px; text-transform: uppercase; letter-spacing: .08em; }
+.fxgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.fxgrid h3 { color: var(--cyan); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.fxcol { display: grid; gap: 7px; align-content: start; }
+.help { margin-top: 12px; min-height: 40px; padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; color: #c4c9d1; font-size: 12px; }
+.help b { color: var(--amber); }
+.mt { margin-top: 12px; }
+
+/* play tab */
+.play { display: grid; grid-template-columns: 340px 1fr; gap: 12px; }
+.field { display: grid; grid-template-columns: 80px 1fr; align-items: center; gap: 4px 8px; margin-bottom: 7px; }
+.field label { color: var(--muted); font-size: 12px; }
+select.sel { width: 100%; background: var(--panel2); border: 1px solid var(--line2); border-radius: 5px; padding: 4px 6px; }
+.hint { color: var(--muted); font-size: 11px; }
+.row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.row .spacer { flex: 1; }
+hr { border: none; border-top: 1px solid var(--line); margin: 12px 0; }
+
+/* sequencer */
+.sbar { display: grid; gap: 8px; margin-bottom: 10px; }
+.srow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; }
+.sbar { gap: 6px !important; margin-bottom: 8px !important; }
+.srow .lbl { font-size: 10px; font-weight: 700; letter-spacing: .08em; color: #1a1100; background: var(--amber); border-radius: 3px; padding: 2px 7px; margin-right: 4px; }
+.srow .gap { width: 14px; }
+.srow select, .srow input[type=text] { background: var(--panel2); border: 1px solid var(--line2); border-radius: 5px; padding: 3px 6px; }
+.srow input[type=text] { width: 140px; }
+.tempo { display: flex; align-items: center; gap: 8px; }
+.tempo input[type=range] { width: 130px; }
+.tempo output { font-family: var(--mono); min-width: 64px; }
+.runbtn { min-width: 84px; font-weight: 600; }
+.runbtn[aria-pressed="true"] { background: var(--green); color: #07200f; border-color: var(--green); }
+.rollwrap { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+#roll { cursor: crosshair; border: none; touch-action: none; outline-offset: 3px; }
+.rollnote { color: var(--muted); font-size: 11px; margin-top: 6px; }
+.sync .ci { margin-left: 4px; }
+
+/* dock */
+#dock { background: var(--panel); border-top: 1px solid var(--line); padding: 6px 16px; display: grid; grid-template-columns: 1fr 210px; gap: 16px; }
+#dock.sim { grid-template-columns: 1fr 210px 250px; }
+#simBox { display: none; }
+#dock.sim #simBox { display: block; }
+#oled { width: 100%; height: 50px; image-rendering: pixelated; background: #000; border: 1px solid var(--line2); border-radius: 4px; }
+.knobs { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; margin-top: 3px; }
+.knobs label { font-size: 10px; color: var(--muted); display: flex; justify-content: space-between; }
+.knobs input[type=range] { height: 16px; }
+#lvl { height: 3px; background: #0a0c0e; border-radius: 2px; margin-top: 2px; overflow: hidden; }
+#lvl i { display: block; height: 100%; width: 0; background: var(--green); }
+#piano { position: relative; height: 62px; user-select: none; touch-action: none; }
+.wk, .bk { position: absolute; top: 0; border: 1px solid #000; border-radius: 0 0 4px 4px; padding: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.wk { background: linear-gradient(#f3f1ec, #cfcbc2); color: #222; height: 62px; z-index: 1; }
+.bk { background: linear-gradient(#34383f, #111317); color: #cdd2d9; height: 38px; z-index: 2; }
+.wk.down { background: linear-gradient(#ffd98c, #f5a524); }
+.bk.down { background: linear-gradient(#f5a524, #a86a00); }
+.wk.synth, .bk.synth { box-shadow: inset 0 -6px 0 var(--cyan); }
+.wk .kn, .bk .kn { font-size: 10px; font-family: var(--mono); padding-bottom: 2px; pointer-events: none; }
+.wk .kc, .bk .kc { font-size: 9px; opacity: .55; pointer-events: none; padding-bottom: 2px; }
+#activity { margin-bottom: 5px; }
+.dockside h2 { margin-bottom: 4px; }
+.held { font-family: var(--mono); font-size: 11px; color: var(--cyan); min-height: 16px; margin-top: 4px; word-break: break-word; }
+
+/* modal */
+.modal { position: fixed; inset: 0; background: #000a; z-index: 40; display: flex; align-items: flex-start; justify-content: center; padding: 70px 20px 20px; }
+.modal[hidden] { display: none; }
+.sheet { background: var(--panel); border: 1px solid var(--line2); border-radius: 10px; width: min(1320px, 100%); max-height: calc(100vh - 100px); display: flex; flex-direction: column; box-shadow: 0 20px 60px #000c; }
+.sheet-h { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.sheet-h .hint { white-space: nowrap; }
+.sheet-h h2 { margin: 0; font-size: 12px; color: var(--text); }
+.search { background: #0a0c0e; border: 1px solid var(--line2); border-radius: 5px; padding: 5px 8px; width: 220px; }
+.fams { display: flex; flex-wrap: wrap; gap: 4px; }
+.fam-btn { font-size: 10px; padding: 1px 7px; border-radius: 9px; border: 1px solid var(--line2); background: transparent; color: var(--muted); font-family: var(--mono); }
+.fam-btn[aria-pressed="true"] { color: #0e1013; background: var(--c); border-color: var(--c); }
+.sheet-b { overflow: auto; padding: 14px; }
+.banks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.bank h3 { display: flex; justify-content: space-between; color: var(--muted); font-weight: 500; margin-bottom: 6px; }
+.bank h3 b { color: var(--text); font-weight: 600; }
+.tiles { display: grid; gap: 3px; }
+.tile { position: relative; display: flex; align-items: baseline; gap: 6px; background: var(--panel2); border: 1px solid var(--line); border-left: 3px solid var(--c); border-radius: 4px; padding: 4px 6px; text-align: left; }
+.tile:hover { border-color: var(--muted); border-left-color: var(--c); }
+.tile .tn { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.tile .tt { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+.tile[aria-current="true"] { background: #2a1d06; border-color: var(--amber); border-left-color: var(--c); box-shadow: 0 0 0 1px var(--amber); }
+.tile.dim { opacity: .2; }
+.tile .fx { display: flex; gap: 2px; }
+.tile .fx i { width: 4px; height: 4px; border-radius: 50%; background: var(--cyan); }
+.matrix-wrap { overflow: auto; max-height: calc(100vh - 260px); border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+table.mx { border-collapse: separate; border-spacing: 0; font-size: 10px; }
+.mx th, .mx td { padding: 0; }
+.mx thead th { position: sticky; top: 0; background: var(--panel); z-index: 3; height: 74px; vertical-align: bottom; border-bottom: 1px solid var(--line); }
+.mx thead th div { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; padding: 3px 0; font-weight: 500; color: var(--muted); font-size: 10px; margin: 0 auto; }
+.mx thead th.g1 div { color: var(--amber); } .mx thead th.g2 div { color: var(--cyan); }
+.mx th.rn { position: sticky; left: 0; background: var(--panel); text-align: left; padding: 0 8px 0 6px; z-index: 2; font-weight: 500; white-space: nowrap; width: 150px; min-width: 150px; }
+.mx thead th.rn { z-index: 4; }
+.mx tr.r { cursor: pointer; }
+.mx tr.r:hover th.rn, .mx tr.r:hover td { filter: brightness(1.35); }
+.mx tr.r.cur th.rn { color: var(--amber); }
+.mx tr.r.cur td { outline: 1px solid var(--amber); outline-offset: -1px; }
+.mx td { width: 18px; min-width: 18px; height: 13px; background: color-mix(in srgb, var(--k) calc(var(--v) * 100%), #14171b); border-right: 1px solid #0e1013; border-bottom: 1px solid #0e1013; }
+.mx td.sep { border-left: 2px solid #0e1013; }
+.mx th.rn i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--c); margin-right: 5px; }
+.mx th.rn .n { color: var(--muted); font-family: var(--mono); margin-right: 5px; }
+.mx tfoot td { height: 20px; text-align: center; color: var(--muted); background: var(--panel); font-family: var(--mono); font-size: 9px; position: sticky; bottom: 0; z-index: 3; border-top: 1px solid var(--line); }
+.legend { display: flex; gap: 14px; margin: 0 0 10px; color: var(--muted); font-size: 12px; align-items: center; flex-wrap: wrap; }
+.legend .sw { display: inline-block; width: 40px; height: 8px; border-radius: 2px; background: linear-gradient(to right, #14171b, var(--cyan)); vertical-align: middle; margin: 0 6px; }
+
+/* inventory */
+.inv { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.inv .card.wide { grid-column: span 2; }
+.stat { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.stat .big { font-family: var(--mono); font-size: 26px; color: var(--amber); min-width: 46px; text-align: right; }
+.stat span.t { color: #c4c9d1; }
+ul.plain { margin: 0; padding: 0; list-style: none; }
+ul.plain li { padding: 3px 0; border-bottom: 1px solid #20242a; display: flex; gap: 8px; align-items: baseline; }
+ul.plain li:last-child { border-bottom: none; }
+ul.plain li b { font-weight: 600; min-width: 72px; }
+ul.plain li .d { color: var(--muted); flex: 1; }
+ul.plain li .c { font-family: var(--mono); font-size: 11px; color: var(--cyan); min-width: 52px; text-align: right; }
+.tl { display: grid; grid-template-columns: 70px 1fr; gap: 3px 10px; font-size: 12px; }
+.tl .dt { font-family: var(--mono); color: var(--muted); font-size: 11px; }
+.note { color: var(--muted); font-size: 12px; margin-top: 8px; }
+.toast { position: fixed; bottom: 128px; left: 50%; transform: translateX(-50%); background: #0a0c0e; border: 1px solid var(--line2); border-radius: 6px; padding: 7px 14px; font-size: 12px; z-index: 60; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">JT-4000 <small>Cinema editor</small></div>
+    <div class="pager">
+      <button class="arrow" id="prevPreset" aria-label="Previous preset">&#8249;</button>
+      <button class="now" id="openPresets" aria-haspopup="dialog" aria-label="Choose a preset"><span class="num" id="nowNum">001</span><span class="nm" id="nowName">-</span><span class="fam" id="nowFam"></span><span class="chip" id="modChip" hidden></span><span class="more">Presets &#9662;</span></button>
+      <button class="arrow" id="nextPreset" aria-label="Next preset">&#8250;</button>
+    </div>
+    <div class="spacer"></div>
+    <div class="cpu" id="cpu" title="Load of the audio interrupt (worst case per 2 ms block)">
+      <div class="bar"><i style="background:#6c7bd4"></i><i style="background:#4cc2d9"></i><i style="background:#5fd08a"></i><i style="background:#f5a524"></i></div>
+      <div class="txt"><span id="cpuTxt">CPU: no data</span><span id="voiceTxt"></span></div>
+    </div>
+    <div class="conn">
+      <span class="lamp" id="lamp"></span>
+      <select id="portSel" aria-label="MIDI port of the synth"></select>
+      <button class="btn primary" id="connectBtn">Connect</button>
+      <button class="btn" id="simBtn" aria-pressed="false" title="Run the firmware itself in your browser and hear the sound, without a synth">Simulator</button>
+    </div>
+  </header>
+
+  <section class="info" id="info" aria-label="Current patch and settings">
+    <div class="ig"><h2>Sound</h2><div class="chips" id="iSound"></div></div>
+    <div class="ig"><h2>Effects on</h2><div class="chips" id="iFx"></div></div>
+    <div class="ig"><h2>Play</h2><div class="chips" id="iPlay"></div></div>
+    <div class="ig"><h2>Sequencer</h2><div class="chips" id="iSeq"></div></div>
+  </section>
+
+  <main>
+    <div class="banner" id="banner" hidden></div>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" id="tab-patch" aria-selected="true" aria-controls="view-patch">Patch</button>
+      <button class="tab" role="tab" id="tab-play" aria-selected="false" aria-controls="view-play">Play</button>
+      <button class="tab" role="tab" id="tab-seq" aria-selected="false" aria-controls="view-seq">Sequencer</button>
+      <button class="tab" role="tab" id="tab-inv" aria-selected="false" aria-controls="view-inv">Inventory</button>
+    </div>
+
+    <section class="view" id="view-patch" role="tabpanel" aria-labelledby="tab-patch">
+      <div class="tools">
+        <button class="btn" id="btnSave" title="Save this preset's tweaks in the synth (kept after power-off)">Save to synth</button>
+        <button class="btn" id="btnReload" title="Load the preset again: saved or factory values">Reload preset</button>
+        <button class="btn danger" id="btnFactory" title="Erase this preset's saved tweaks">Reset to factory</button>
+        <button class="btn" id="btnExport" title="Save this patch as a file">Export</button>
+        <button class="btn" id="btnImport" title="Load a patch file into the current preset">Import</button>
+        <input type="file" id="fileIn" accept=".json,application/json" hidden>
+      </div>
+      <div class="srow" style="margin-bottom:12px">
+        <span class="lbl">LIBRARY</span>
+        <select id="plSel" aria-label="Saved patches"></select>
+        <button class="btn sm" id="plLoad" title="Load the patch into the current preset slot of the synth or simulator. Use Save to synth to keep it there.">Load</button>
+        <button class="btn sm danger" id="plDel">Delete</button>
+        <span class="gap"></span>
+        <input type="text" id="plName" placeholder="Name of this patch" aria-label="Name of the patch" maxlength="40">
+        <button class="btn sm" id="plSave" title="Keep the patch as it is now, in this browser">Save in browser</button>
+        <span class="gap"></span>
+        <button class="btn sm" id="plExport" title="Save the whole library as a file, as a backup">Export library</button>
+        <button class="btn sm" id="plImport" title="Add the patches of a library file">Import library</button>
+        <input type="file" id="plFile" accept=".json,application/json" hidden>
+        <span class="hint" id="plNote"></span>
+      </div>
+      <div class="grid3">
+        <div class="card">
+          <h2>Oscillators <span id="scopeInfo"></span></h2>
+          <canvas id="scope" data-h="64"></canvas>
+          <div class="cap" style="margin-bottom:8px">Schematic: osc A + osc B at the chosen interval + sub</div>
+          <div class="ctls" id="g-osc"></div>
+        </div>
+        <div class="card">
+          <h2>Envelope and filter <span id="envInfo"></span></h2>
+          <div class="envs" id="envPick"></div>
+          <canvas id="envCanvas" data-h="64"></canvas>
+          <div class="cap">Base values; the real time shifts with velocity</div>
+          <div class="ctls" style="margin-top:8px" id="g-env"></div>
+        </div>
+        <div class="card">
+          <h2>Motion and pitch</h2>
+          <div class="ctls" id="g-mod"></div>
+        </div>
+      </div>
+
+      <div class="card mt">
+        <h2>Signal path <span>per voice, then together, then the synth's analog filter</span></h2>
+        <div class="flow-label" style="margin-top:0">Voice (8x)</div>
+        <div class="flow" id="flowVoice"></div>
+        <div class="flow-label">Effects on the mix</div>
+        <div class="flow" id="flowMix"></div>
+      </div>
+
+      <div class="card mt">
+        <h2>Effects <span>everything at 0 is off</span></h2>
+        <div class="fxgrid">
+          <div class="fxcol"><h3>Distortion</h3><div class="fxcol" id="g-dist"></div></div>
+          <div class="fxcol"><h3>Modulation</h3><div class="fxcol" id="g-modfx"></div></div>
+          <div class="fxcol"><h3>Echo</h3><div class="fxcol" id="g-echo"></div></div>
+          <div class="fxcol"><h3>Space and master</h3><div class="fxcol" id="g-space"></div></div>
+        </div>
+      </div>
+      <div class="help" id="help">Hover a control for an explanation. Double-click a name to reset the value to this preset's factory value.</div>
+    </section>
+
+    <section class="view" id="view-play" role="tabpanel" aria-labelledby="tab-play" hidden>
+      <div class="play">
+        <div class="card">
+          <h2>Scale and chords</h2>
+          <div class="field"><label for="sScale">Scale</label><select class="sel" id="sScale"></select></div>
+          <div class="field"><label for="sRoot">Root</label><select class="sel" id="sRoot"></select></div>
+          <div class="field"><label for="sChord">Chord</label><select class="sel" id="sChord"></select></div>
+          <hr>
+          <h2>Arpeggiator</h2>
+          <div class="field"><label for="sArp">Mode</label><select class="sel" id="sArp"></select></div>
+          <div class="field"><label for="sRate">Rate</label><select class="sel" id="sRate"></select></div>
+          <div class="field"><label for="sOct">Octaves</label><select class="sel" id="sOct"></select></div>
+          <div class="hint">The arpeggiator plays the synth's touch keys. Notes sent from the browser do not go through it.</div>
+          <div class="row" style="margin-top:10px"><button class="btn" id="btnSetup" title="Save scale, chord, arp, tempo and sequence in the synth">Save play settings</button></div>
+        </div>
+        <div class="card">
+          <h2>What the 16 keys play</h2>
+          <canvas id="ring" data-h="96"></canvas>
+          <div class="cap" id="ringCap" style="margin-bottom:10px"></div>
+          <div class="hint">Cyan are the notes of the scale, amber the chord you get on the first key. The keyboard at the bottom shows which note each key plays and can be played with the mouse or computer keys.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-seq" role="tabpanel" aria-labelledby="tab-seq" hidden>
+      <div class="sbar">
+        <div class="srow">
+          <button class="btn runbtn" id="btnRun" aria-pressed="false">Start</button>
+          <div class="tempo"><label for="tempo">Tempo</label><input type="range" id="tempo" min="60" max="180" value="86"><output id="tempoOut">86 BPM</output></div>
+          <span class="gap"></span>
+          <div class="sync row">
+            <span class="lbl">SYNTH</span>
+            <button class="btn" id="btnPush" title="Send this pattern and tempo to the synth; it plays it at once">To synth</button>
+            <button class="btn" id="btnPull" title="Fetch the pattern that is in the synth now">From synth</button>
+            <button class="btn primary" id="btnKeep" title="Send to the synth and save, kept after power-off (together with scale, chord and arp)">Save to synth</button>
+            <button class="btn" id="btnLive" aria-pressed="false" title="Every change goes to the synth at once">Live</button>
+            <span id="syncBadge"></span>
+          </div>
+        </div>
+        <div class="srow">
+          <span class="lbl">EDIT</span>
+          <button class="btn sm" data-act="shiftL">&#9664; Shift</button>
+          <button class="btn sm" data-act="shiftR">Shift &#9654;</button>
+          <button class="btn sm" data-act="down1">-1 st</button>
+          <button class="btn sm" data-act="up1">+1 st</button>
+          <button class="btn sm" data-act="down12">-oct</button>
+          <button class="btn sm" data-act="up12">+oct</button>
+          <button class="btn sm" data-act="undo">Undo</button>
+          <span class="gap"></span>
+          <span class="lbl">PATTERN</span>
+          <button class="btn sm" data-act="copy">Copy</button>
+          <button class="btn sm" data-act="paste">Paste</button>
+          <button class="btn sm danger" data-act="clear">Clear</button>
+          <span class="gap"></span>
+          <span class="lbl">TRANSFORM</span>
+          <button class="btn sm" data-act="reverse">Reverse</button>
+          <button class="btn sm" data-act="invert">Invert</button>
+        </div>
+        <div class="srow">
+          <span class="lbl">SCALE</span>
+          <select id="qRoot" aria-label="Root for editing"></select>
+          <select id="qScale" aria-label="Scale for editing"></select>
+          <button class="btn sm" id="qLock" aria-pressed="false" title="New notes stay in the scale">Lock</button>
+          <button class="btn sm" data-act="fit" title="Move all notes to the nearest note of the scale">Fit</button>
+          <span class="gap"></span>
+          <span class="lbl">GENERATE</span>
+          <button class="btn sm" data-act="new">New</button>
+          <button class="btn sm" data-act="mutate">Mutate</button>
+          <label for="qDensity" class="hint">Density</label><input type="range" id="qDensity" min="20" max="100" value="70" style="width:90px">
+          <span class="gap"></span>
+          <button class="btn sm" id="qAudition" aria-pressed="true" title="Play a note on the synth when you place it">Audition</button>
+        </div>
+        <div class="srow">
+          <span class="lbl">LIBRARY</span>
+          <select id="libSel" aria-label="Saved patterns"></select>
+          <button class="btn sm" id="libLoad">Load</button>
+          <button class="btn sm danger" id="libDel">Delete</button>
+          <span class="gap"></span>
+          <input type="text" id="libName" placeholder="Name of this pattern" aria-label="Name of the pattern" maxlength="40">
+          <button class="btn sm" id="libSave">Save in browser</button>
+          <span class="gap"></span>
+          <button class="btn sm" id="seqExport">Export</button>
+          <button class="btn sm" id="seqImport">Import</button>
+          <input type="file" id="seqFile" accept=".json,application/json" hidden>
+        </div>
+      </div>
+      <div class="rollwrap">
+        <canvas id="roll" tabindex="0" data-h="468" role="application" aria-label="Step editor"></canvas>
+        <div class="rollnote">Click in a column to place a note, click a note to delete it, drag for another pitch. Keyboard: arrows pick step and pitch, Delete clears, space toggles. The JT-4000 plays a pitch or a rest per step, with no accent, slide or note length.</div>
+      </div>
+    </section>
+
+    <section class="view" id="view-inv" role="tabpanel" aria-labelledby="tab-inv" hidden>
+      <div class="inv" id="inv"></div>
+    </section>
+  </main>
+
+  <div id="dock">
+    <div>
+      <canvas id="activity" data-h="22" aria-label="Notes sounding now"></canvas>
+      <div id="piano" aria-label="The synth's touch keys, playable"></div>
+    </div>
+    <div class="dockside">
+      <h2>Keys</h2>
+      <div class="hint">Click, or play with A S D F G H J K L ; and E R Y U I P.</div>
+      <div class="row" style="margin-top:4px"><button class="btn sm" id="octDown" aria-label="Octave down">-</button><output id="octOut" style="font-family:var(--mono);min-width:70px;text-align:center">octave 0</output><button class="btn sm" id="octUp" aria-label="Octave up">+</button></div>
+      <div class="held" id="held"></div>
+    </div>
+    <div id="simBox" aria-label="Simulator of the synth">
+      <canvas id="oled" width="128" height="32" aria-label="Display of the synth"></canvas>
+      <div class="knobs">
+        <label for="knobCut">Cutoff <span>analog filter</span></label><label for="knobRes">Resonance</label>
+        <input type="range" id="knobCut" min="0" max="4095" value="4095"><input type="range" id="knobRes" min="0" max="4095" value="0">
+      </div>
+      <div id="lvl" title="Output level of the simulator"><i></i></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="presetModal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="Presets">
+    <div class="sheet-h">
+      <h2>Presets</h2>
+      <div class="seg" style="width:180px"><button id="pmBanks" aria-pressed="true">Banks</button><button id="pmMap" aria-pressed="false">Map</button></div>
+      <input class="search" id="search" type="search" placeholder="Search by name or family" aria-label="Search presets">
+      <div class="fams" id="fams"></div>
+      <span class="spacer"></span>
+      <span class="hint" id="presetCount"></span>
+      <button class="btn" id="closePresets">Close (Esc)</button>
+    </div>
+    <div class="sheet-b">
+      <div id="pmBanksView"><div class="banks" id="banks"></div></div>
+      <div id="pmMapView" hidden>
+        <div class="legend">
+          <span>All 96 presets side by side: each row a preset, each column a parameter.</span>
+          <span>low<span class="sw"></span>high</span>
+          <span>Click a row to load the preset.</span>
+        </div>
+        <div class="matrix-wrap"><table class="mx" id="matrix"></table></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="data.js"></script>
+<script>
+"use strict";
+(() => {
+const D = window.CINEMA;
+if (!D) { document.body.innerHTML = "<p style='padding:20px'>data.js is missing. Run <code>uv run tools/cinema_data.py</code> and reload the page.</p>"; return; }
+const F = D.fields, IDX = Object.fromEntries(F.map((f, i) => [f, i]));
+const CC_PATCH = 20, CC_SETUP = 54, CC_TEMPO = 60, CC_TRANSPORT = 61, CC_STEP = 70, CC_CMD = 100;
+const NOTE = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const BLACK = [1, 3, 6, 8, 10];
+const noteName = n => NOTE[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const $ = (s, r = document) => r.querySelector(s);
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v; else if (k === "text") e.textContent = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids) if (k != null) e.append(k);
+  return e;
+};
+const FAMILY_NAMES = { PAD: "Pads", STR: "Strings", BRS: "Brass", KEY: "Keys", BAS: "Bass", LED: "Leads", FX: "Effects", DRM: "Dream", CIN: "Cinematic", RET: "Retro", USR: "User" };
+const BANK_NAMES = ["Orchestra", "Keys, bass, leads", "Dream", "Cinematic", "Retro 80s", "User"];
+const famVar = f => `var(--f-${f.trim()})`;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode: the pattern just does not persist */ } },
+};
+
+/* ---------- parameter metadata ---------- */
+const MAX = Object.fromEntries(F.map(f => [f, 100]));
+Object.assign(MAX, { wave: 2, env: 7, fenv_on: 1, motion_on: 1, interval: 24 });
+const ms = v => v < 1000 ? `${Math.round(v)} ms` : `${(v / 1000).toFixed(1)} s`;
+const off = v => v === 0 ? "off" : String(v);
+const P = {
+  wave: { l: "Waveform", h: "The waveform of both oscillators. Only square waves use PWM." },
+  detune: { l: "Detune", h: "How far oscillators A and B are detuned against each other: the wider the ensemble sounds. On the synth: hold OSC and turn SELECT." },
+  sub: { l: "Sub", h: "Amount of the triangle sub oscillator." },
+  interval: { l: "Osc B interval", min: 12, f: v => v === 12 ? "unison" : v === 19 ? "fifth" : v === 24 ? "octave" : `+${v - 12} st`, h: "Oscillator B sits this many semitones above A. A fifth or octave on top opens up a pad." },
+  noise: { l: "Noise", f: off, h: "NOISE: white noise in every voice, before the filter. Breath, wind and air." },
+  pwm: { l: "PWM", f: off, h: "PWM: pulse width modulation of the square wave (square only): the string machine sound." },
+  sync: { l: "Sync", f: off, h: "SYNC: oscillator B is hard-synced to A and swept up by the filter envelope: the tearing sync lead sound." },
+  env: { l: "Envelope", h: "Shape of the amplitude envelope. On the synth: tap AMP." },
+  time: { l: "Envelope time", f: v => `x${Math.pow(2, (v - 50) * 0.04).toFixed(2)}`, h: "Scales attack and release from 0.25 to 4 times. On the synth: hold AMP and turn SELECT." },
+  fenv_on: { l: "Filter envelope", h: "Filter envelope on or off. On the synth: tap FILTER." },
+  fenv_amt: { l: "Filter env amount", h: "How far the filter envelope opens the filter. On the synth: hold FILTER and turn SELECT." },
+  fdec: { l: "Filter decay", f: v => v === 0 ? "follows amp" : String(v), h: "0: the filter follows the amplitude (pads, brass swells). Otherwise the filter falls back by itself, from 1 fast to 100 slow: the percussive bass, pizzicato and stab." },
+  pmod: { l: "Poly-mod", f: v => v === 50 ? "none" : (v > 50 ? "+" : "") + (v - 50), h: "The filter envelope also bends the pitch of oscillator A. Above 50 the note starts too high (a zap that falls), below too low (brass that scoops up). Only works with filter decay above 0." },
+  motion_on: { l: "Motion", h: "Vibrato and a slow filter breathing on or off. On the synth: tap LFO." },
+  motion: { l: "Motion amount", h: "How much vibrato and filter motion. On the synth: hold LFO and turn SELECT." },
+  drift: { l: "Drift", f: off, h: "DRIFT: slow random wandering of pitch and cutoff per voice. Analog feel." },
+  glide: { l: "Glide", f: v => v === 0 ? "off" : ms(15 * Math.pow(2, v * 0.0664)), h: "GLIDE: portamento from 15 ms to 1.5 s. Every new note slides from the previous one." },
+  drive: { l: "Drive", f: off, h: "DRIVE: overdrive on every voice, after the filter. A soft clip with more gain as you turn it up; asymmetric, so even harmonics are added." },
+  destroy: { l: "Destroy", f: off, h: "DESTROY: a wavefolder followed by a hard clip, on every voice after the filter. The aliasing is deliberate." },
+  crush: { l: "Crush", f: off, h: "CRUSH: reduction of sample rate and bit depth of the whole mix, from a pinch of grain down to a few kHz and 5 bits." },
+  ring: { l: "Ring mod", f: off, h: "RING: ring modulation with a sine slightly above the last note (ratio 1.41, so inharmonic): bells, metal, sci-fi." },
+  phaser: { l: "Phaser", f: off, h: "PHASER: four all-pass stages, swept from 250 Hz to 2.3 kHz, with feedback." },
+  flange: { l: "Flanger", f: off, h: "FLANGER: a short, swept delay with feedback." },
+  chorus: { l: "Chorus", f: off, h: "CHORUS: an ensemble chorus with three taps. The output is mono, so it thickens and shimmers instead of widening." },
+  tremolo: { l: "Tremolo", f: off, h: "TREMOLO: the level wobbles in eighth notes of the tempo." },
+  gate: { l: "Gate", f: off, h: "GATE: a rhythmic gate in sixteenth notes of the tempo (fixed pattern x.xx.xx.x.xx.x.x). Steps that are off drop in level, with a 3 ms slide so nothing clicks." },
+  delay: { l: "Echo level", f: off, h: "DELAY: the level of the echo." },
+  dtime: { l: "Echo time", f: v => ms(60 + v * 1.875), h: "DLY TIME: 60 to 250 ms." },
+  dfeed: { l: "Echo feedback", h: "DLY FEED: from a single repeat to a long tail. The repeats go through a soft clip, so they saturate." },
+  dtone: { l: "Echo dark", f: off, h: "DLY DARK: a low-pass in the echo's feedback: every repeat gets duller, like tape." },
+  wobble: { l: "Tape", f: off, h: "TAPE: wow and flutter: a slow pitch drift on every note (up to about 7 cents) and a wobble on the echo time." },
+  rev: { l: "Reverb", h: "Amount and length of the dark, damped reverb. On the synth: hold ARP and turn SELECT." },
+  shimmer: { l: "Shimmer", f: off, h: "SHIMMER: grains of the signal an octave higher go into the reverb and a little back into the echo. Needs reverb: below 30 % reverb mix it pulls that up to 30 %." },
+  limit: { l: "Limiter", f: off, h: "LIMIT: a master limiter. The ceiling drops and the gain rises as you turn it up, so chords even out and pads glue together." },
+};
+const fmt = k => P[k].f || (v => String(v));
+
+/* ---------- state ---------- */
+const S = {
+  midi: null, out: null, inp: null, live: false, preset: 0,
+  patch: new Uint8Array(34), setup: { scale: 0, root: 0, chord: 0, arp: 0, rate: 1, oct: 0, bpm: 86 },
+  synth: { steps: new Uint8Array(16), bpm: 86, known: false }, running: false, oct: 0, localEdit: {},
+  held: new Map(), synthNotes: new Set(), diag: null,
+};
+const factoryPatch = n => D.presets[n].patch;
+
+/* ---------- MIDI ---------- */
+const pending = new Map();
+let flushTimer = 0;
+function rawSend(bytes) { if (S.live && S.out) { try { S.out.send(bytes); } catch (e) { toast("MIDI-fout: " + e.message); } } }
+function sendCC(cc, v) { pending.set(cc, v); if (!flushTimer) flushTimer = setTimeout(flush, 18); }
+function flush() { flushTimer = 0; for (const [cc, v] of pending) rawSend([0xB0, cc, v]); pending.clear(); }
+function sendNow(cc, v) { pending.delete(cc); rawSend([0xB0, cc, v]); }
+
+const SIM = "__sim__";
+const sim = { on: false, ctx: null, node: null, analyser: null };
+const OFFLINE = "Offline: changes stay in the browser and do not go to the synth. Connect the synth with USB-C and click Connect, or click Simulator for the sound in your browser.";
+function fillPorts(names) {
+  const sel = $("#portSel"), keep = sel.value;
+  sel.replaceChildren(...names.map(n => el("option", { value: n, text: n })), el("option", { value: SIM, text: "Simulator (browser)" }));
+  return keep;
+}
+async function connect() {
+  if (!navigator.requestMIDIAccess) { setBanner("This browser has no Web MIDI: you need Chrome or Edge for the synth. The simulator works."); return; }
+  try { S.midi = await navigator.requestMIDIAccess({ sysex: true }); } catch (e) { setBanner("MIDI access denied: " + e.message + ". Allow MIDI with SysEx for this page."); return; }
+  S.midi.onstatechange = refreshPorts;
+  refreshPorts(true);
+}
+function refreshPorts(auto) {
+  const ins = [...S.midi.inputs.values()], outs = [...S.midi.outputs.values()];
+  const names = [...new Set([...ins, ...outs].map(p => p.name))];
+  const keep = fillPorts(names), sel = $("#portSel");
+  if (sim.on) { sel.value = SIM; return; }
+  const guess = names.find(n => /JT-?4000/i.test(n));
+  if (!names.length) { sel.value = SIM; setLive(false); setBanner("No MIDI ports found. Is the synth connected by USB-C and switched on with the cinema firmware? Or use the simulator."); return; }
+  sel.value = names.includes(keep) ? keep : (guess || names[0]);
+  if (auto === true || guess) selectPort();
+}
+async function selectPort() {
+  const name = $("#portSel").value;
+  if (name === SIM) { await useSim(); return; }
+  if (!S.midi) return;
+  leaveSim();
+  if (S.inp) S.inp.onmidimessage = null;
+  S.out = [...S.midi.outputs.values()].find(p => p.name === name) || null;
+  S.inp = [...S.midi.inputs.values()].find(p => p.name === name) || null;
+  if (S.inp) S.inp.onmidimessage = e => onMessage(e.data);
+  setLive(!!(S.out && S.inp));
+  if (S.live) { setBanner(""); sendNow(CC_CMD, 1); toast("Connected to " + name); }
+  else setBanner("Port " + name + " has no input and output. Choose the JT-4000 SDK.");
+}
+function setLive(on) {
+  S.live = on;
+  $("#lamp").className = "lamp " + (on ? (sim.on ? "on sim" : "on") : "");
+  $("#connectBtn").textContent = on && !sim.on ? "Refresh" : "Connect";
+  $("#simBtn").setAttribute("aria-pressed", String(sim.on));
+  $("#dock").classList.toggle("sim", sim.on);
+  if (!on && !$("#banner").textContent) setBanner(OFFLINE);
+  renderSeq(); renderInfo(); drawActivity();
+}
+
+/* ---------- simulator: the firmware itself, in an AudioWorklet (sim-worklet.js, cinema.wasm) ---------- */
+async function startSim() {
+  if (sim.node) { await sim.ctx.resume(); return true; }
+  if (!window.AudioWorklet) { setBanner("This browser has no AudioWorklet. Use Chrome, Edge or Firefox."); return false; }
+  try {
+    sim.ctx = new AudioContext({ sampleRate: 32000, latencyHint: "interactive" });       /* made during the click, so the browser lets it play */
+    setBanner("Loading the simulator...");
+    const res = await fetch("cinema.wasm");
+    if (!res.ok) throw new Error("cinema.wasm is missing. Start the editor with `just editor`, which builds it (needs Emscripten: brew install emscripten).");
+    const module = await WebAssembly.compile(await res.arrayBuffer());
+    await sim.ctx.audioWorklet.addModule("sim-worklet.js");
+    sim.node = new AudioWorkletNode(sim.ctx, "jt-sim", { numberOfInputs: 0, outputChannelCount: [1], processorOptions: { module } });
+    sim.analyser = sim.ctx.createAnalyser(); sim.analyser.fftSize = 1024;
+    sim.node.connect(sim.analyser); sim.analyser.connect(sim.ctx.destination);
+    sim.node.port.onmessage = e => {
+      if (!sim.on) return;
+      if (e.data.midi) e.data.midi.forEach(m => onMessage(m));
+      if (e.data.display) drawOled(e.data.display);
+    };
+    await sim.ctx.resume();
+    return true;
+  } catch (e) {
+    if (sim.ctx && !sim.node) { sim.ctx.close(); sim.ctx = null; }
+    setBanner("Simulator not available: " + e.message);
+    return false;
+  }
+}
+async function useSim() {
+  if (sim.on) return;
+  if (!await startSim()) { $("#portSel").value = S.midi ? ($("#portSel").options[0].value) : SIM; return; }
+  if (S.inp) { S.inp.onmidimessage = null; S.inp = null; }
+  sim.on = true;
+  S.out = { send: b => sim.node.port.postMessage({ midi: Array.from(b) }) };
+  $("#portSel").value = SIM;
+  setBanner("");
+  setLive(true);
+  mirrorToSim();
+  sendKnobs();
+  toast("Simulator on: the sound comes from your browser");
+}
+function leaveSim() {
+  if (!sim.on) return;
+  sim.on = false; S.out = null; S.live = false; S.synthNotes.clear();
+  if (sim.ctx) sim.ctx.suspend();
+  setLive(false);
+}
+/* The simulator is a synth that has just been switched on: give it what the editor shows. */
+function mirrorToSim() {
+  const now = performance.now();
+  S.localEdit.preset = now;
+  rawSend([0xC0, S.preset]);
+  for (let i = 0; i < 34; i++) { S.localEdit["p" + i] = now; rawSend([0xB0, CC_PATCH + i, S.patch[i]]); }
+  ["scale", "root", "chord", "arp", "rate", "oct"].forEach((k, n) => { S.localEdit["s" + k] = now; rawSend([0xB0, CC_SETUP + n, S.setup[k]]); });
+  for (let i = 0; i < 16; i++) { S.localEdit["t" + i] = now; rawSend([0xB0, CC_STEP + i, seq.pat.steps[i]]); }
+  rawSend([0xB0, CC_TEMPO, seq.pat.bpm - 60]);
+  S.synth.known = false;
+  rawSend([0xB0, CC_CMD, 1]);
+}
+function sendKnobs() { if (sim.node) sim.node.port.postMessage({ input: [0, 0, 0, +$("#knobCut").value, +$("#knobRes").value, 0] }); }
+const oledCtx = () => $("#oled").getContext("2d");
+function drawOled(px) {
+  const g = oledCtx(), img = g.createImageData(128, 32);
+  for (let i = 0; i < 128 * 32; i++) { const v = px[i] ? 1 : 0; img.data[i * 4] = v * 190; img.data[i * 4 + 1] = v * 225; img.data[i * 4 + 2] = v * 255; img.data[i * 4 + 3] = 255; }
+  g.putImageData(img, 0, 0);
+}
+function drawLevel() {
+  if (!sim.on || !sim.analyser) return;
+  const buf = new Float32Array(sim.analyser.fftSize); sim.analyser.getFloatTimeDomainData(buf);
+  let pk = 0; for (const v of buf) pk = Math.max(pk, Math.abs(v));
+  $("#lvl i").style.width = Math.min(100, pk * 130) + "%";
+}
+function setBanner(t) { const b = $("#banner"); b.textContent = t; b.hidden = !t; }
+
+function onMessage(m) {
+  if (m[0] === 0xF0 && m[1] === 0x7D) {
+    if (m[2] === 0x02 && m.length >= 63) onDump(m);
+    else if (m[2] === 0x01 && m.length >= 26) onDiag(m);
+    else if (m[2] === 0x03 && m.length >= 7) { S.diag = { peak: m[3], voices: m[4], shed: m[5], sec: [], at: performance.now() }; drawCpu(); }
+    return;
+  }
+  const kind = m[0] & 0xF0;
+  if (kind === 0x90 && m[2]) S.synthNotes.add(m[1]);
+  else if (kind === 0x80 || kind === 0x90) S.synthNotes.delete(m[1]);
+  drawActivity(); markSynthKeys();
+}
+function onDump(m) {
+  const now = performance.now(), fresh = k => !(S.localEdit[k] > now - 600);
+  if (m[3] !== S.preset && !fresh("preset")) return;      /* a dump from before the synth saw our program change */
+  if (m[3] !== S.preset) { S.preset = m[3]; }
+  for (let i = 0; i < 34; i++) if (fresh("p" + i)) S.patch[i] = m[4 + i];
+  const st = S.setup;
+  ["scale", "root", "chord", "arp", "rate", "oct"].forEach((k, i) => { if (fresh("s" + k)) st[k] = m[38 + i]; });
+  st.bpm = 60 + m[44];
+  S.synth.bpm = 60 + m[44]; S.synth.steps = Uint8Array.from(m.slice(45, 61)); S.synth.known = true;
+  S.running = !!m[61];
+  if (!seq.stored) { seq.pat.steps = Uint8Array.from(S.synth.steps); seq.pat.bpm = S.synth.bpm; seq.stored = true; savePat(); }
+  refreshAll();
+}
+function onDiag(m) {
+  const g2 = i => (m[i] << 7) | m[i + 1];
+  const budget = 340000;                                       /* 170 MHz / 32 kHz * 64 samples */
+  const pct = v => v * 100 * 100 / budget;
+  S.diag = { peak: pct(g2(3)), last: pct(g2(5)), voices: m[7], shed: m[8], sec: [15, 17, 19, 21].map(i => pct(g2(i))), at: performance.now() };
+  drawCpu();
+}
+
+/* ---------- patch editing ---------- */
+function setParam(key, v, fromUser = true) {
+  const i = IDX[key];
+  v = clamp(Math.round(v), P[key].min || 0, MAX[key]);
+  S.patch[i] = v;
+  if (fromUser) { S.localEdit["p" + i] = performance.now(); sendCC(CC_PATCH + i, v); }
+  refreshParam(key); drawViz(); renderHeader(); renderInfo();
+}
+function setSetup(key, v) {
+  const n = ["scale", "root", "chord", "arp", "rate", "oct"].indexOf(key);
+  S.setup[key] = v; S.localEdit["s" + key] = performance.now();
+  sendNow(CC_SETUP + n, v); refreshSetup(); renderInfo();
+}
+function loadPreset(n) {
+  n = (n + 96) % 96;
+  S.preset = n; S.localEdit.preset = performance.now();
+  S.patch.set(factoryPatch(n));
+  for (let i = 0; i < 34; i++) delete S.localEdit["p" + i];
+  rawSend([0xC0, n]); rawSend([0xB0, CC_CMD, 1]);      /* then ask what the synth really loaded: saved tweaks count */
+  refreshAll();
+}
+function applyPatchBytes(arr) {
+  arr.forEach((v, i) => { S.patch[i] = clamp(v, i === IDX.interval ? 12 : 0, MAX[F[i]]); S.localEdit["p" + i] = performance.now(); sendNow(CC_PATCH + i, S.patch[i]); });
+  refreshAll();
+}
+
+/* ---------- controls ---------- */
+const refs = {};
+function makeCtl(key, opts = {}) {
+  const p = P[key], max = MAX[key], i = IDX[key];
+  const wrap = el("div", { class: "ctl" });
+  const out = el("output", { text: "" });
+  const lab = el("div", { class: "lab" }, el("b", { text: p.l }), out);
+  wrap.append(lab);
+  let input;
+  if (opts.type === "switch") {
+    wrap.classList.add("sw");
+    input = el("button", { class: "switch", role: "switch", "aria-label": p.l, onclick: () => setParam(key, S.patch[i] ? 0 : 1) });
+    lab.append(input); out.remove();
+  } else if (opts.type === "seg") {
+    input = el("div", { class: "seg", role: "group", "aria-label": p.l });
+    opts.options.forEach(([val, text]) => input.append(el("button", { "data-v": val, text, onclick: () => setParam(key, val) })));
+    wrap.append(input);
+  } else {
+    input = el("input", { type: "range", min: p.min || 0, max, step: 1, "aria-label": p.l });
+    input.addEventListener("input", () => setParam(key, +input.value));
+    wrap.append(input);
+  }
+  lab.firstChild.addEventListener("dblclick", () => setParam(key, factoryPatch(S.preset)[i]));
+  const hover = () => { $("#help").replaceChildren(el("b", { text: p.l + ": " }), p.h); wrap.classList.add("focus"); };
+  const unhover = () => wrap.classList.remove("focus");
+  wrap.addEventListener("pointerenter", hover); wrap.addEventListener("pointerleave", unhover);
+  wrap.addEventListener("focusin", hover); wrap.addEventListener("focusout", unhover);
+  refs[key] = { wrap, input, out, type: opts.type || "range" };
+  return wrap;
+}
+function refreshParam(key) {
+  const r = refs[key]; if (!r) return;
+  const i = IDX[key], v = S.patch[i];
+  if (r.type === "range") {
+    r.input.value = v;
+    const lo = P[key].min || 0; r.input.style.setProperty("--p", ((v - lo) * 100 / (MAX[key] - lo)) + "%");
+    r.out.textContent = fmt(key)(v);
+  } else if (r.type === "switch") r.input.setAttribute("aria-pressed", v ? "true" : "false");
+  else [...r.input.children].forEach(b => b.setAttribute("aria-pressed", +b.dataset.v === v ? "true" : "false"));
+  r.wrap.classList.toggle("mod", v !== factoryPatch(S.preset)[i]);
+  r.wrap.classList.toggle("active", r.type === "range" && v !== 0 && !["detune", "sub", "interval", "time", "fenv_amt", "motion", "dtime", "dfeed", "rev", "pmod", "fdec"].includes(key));
+}
+function buildControls() {
+  const add = (id, items) => { const box = $("#" + id); items.forEach(([k, o]) => box.append(makeCtl(k, o))); };
+  add("g-osc", [["wave", { type: "seg", options: [[0, "Saw"], [1, "Square"], [2, "Triangle"]] }], ["interval", {}], ["detune", {}], ["sub", {}], ["pwm", {}], ["sync", {}], ["noise", {}]]);
+  $("#g-osc").firstChild.style.gridColumn = "1 / -1";
+  add("g-env", [["time", {}], ["fenv_on", { type: "switch" }], ["fenv_amt", {}], ["fdec", {}]]);
+  add("g-mod", [["motion_on", { type: "switch" }], ["motion", {}], ["drift", {}], ["glide", {}], ["pmod", {}]]);
+  add("g-dist", [["drive", {}], ["destroy", {}], ["crush", {}], ["ring", {}]]);
+  add("g-modfx", [["phaser", {}], ["flange", {}], ["chorus", {}], ["tremolo", {}], ["gate", {}]]);
+  add("g-echo", [["delay", {}], ["dtime", {}], ["dfeed", {}], ["dtone", {}], ["wobble", {}]]);
+  add("g-space", [["rev", {}], ["shimmer", {}], ["limit", {}]]);
+  const sc = el("div", { class: "seg", style: "margin-top:4px" });
+  [[12, "unison"], [19, "fifth"], [24, "octave"]].forEach(([v, t]) => sc.append(el("button", { text: t, onclick: () => setParam("interval", v) })));
+  refs.interval.wrap.append(sc);
+  const pick = $("#envPick");
+  D.envNames.forEach((n, i) => {
+    const c = el("canvas", { width: 72, height: 22 });
+    pick.append(el("button", { "data-v": i, "aria-label": "Envelope " + n, onclick: () => setParam("env", i) }, c, n));
+    const e = D.envs[i]; drawEnv(c, e.attack, e.decay, e.sustain, e.release, true);
+  });
+}
+
+/* ---------- visualisations ---------- */
+function setupCanvas(c) {
+  const dpr = window.devicePixelRatio || 1, h = +c.dataset.h, w = c.clientWidth || 300;
+  c.style.height = h + "px";
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h];
+}
+function drawEnv(c, a, d, s, r, mini) {
+  const [g, w, h] = mini ? (() => { const g = c.getContext("2d"); g.clearRect(0, 0, c.width, c.height); return [g, c.width, c.height]; })() : setupCanvas(c);
+  const sq = v => Math.sqrt(v), hold = 900, total = sq(a) + sq(d) + sq(hold) + sq(r), px = 6;
+  const X = v => px + (w - 2 * px) * v / total, Y = v => h - 4 - (h - 8) * v;
+  let x = 0; const pts = [[0, 0]];
+  x += sq(a); pts.push([x, 1]); x += sq(d); pts.push([x, s]); x += sq(hold); pts.push([x, s]); x += sq(r); pts.push([x, 0]);
+  g.beginPath(); pts.forEach(([px_, py], i) => i ? g.lineTo(X(px_), Y(py)) : g.moveTo(X(px_), Y(py)));
+  g.lineJoin = "round"; g.lineWidth = mini ? 1.5 : 2; g.strokeStyle = mini ? "#959ca8" : "#f5a524";
+  if (!mini) { g.stroke(); g.lineTo(X(x), Y(0)); g.lineTo(X(0), Y(0)); g.fillStyle = "#f5a52422"; g.fill(); } else g.stroke();
+  return { X, Y, pts, w, h, g };
+}
+function drawViz() { drawEnvMain(); drawScope(); drawFlow(); drawRing(); markPresetTile(); updateEnvPick(); }
+function drawEnvMain() {
+  const c = $("#envCanvas"), e = D.envs[S.patch[IDX.env]], t = Math.pow(2, (S.patch[IDX.time] - 50) * 0.04);
+  const a = e.attack * t, r = e.release * t;
+  const { g, X, pts, w } = drawEnv(c, a, e.decay, e.sustain, r, false);
+  g.fillStyle = "#959ca8"; g.font = "10px ui-monospace, Menlo, monospace"; g.textBaseline = "top";
+  g.fillText(`A ${ms(a)}`, X(pts[0][0]) + 4, 3); g.fillText(`D ${ms(e.decay)}`, X(pts[1][0]) + 4, 3);
+  g.textAlign = "right"; g.fillText(`S ${Math.round(e.sustain * 100)}%  R ${ms(r)}`, w - 6, 3);
+  $("#envInfo").textContent = `${D.envNames[S.patch[IDX.env]]}${S.patch[IDX.fenv_on] ? "" : ", filter env off"}`;
+}
+function wave(kind, ph) {
+  ph -= Math.floor(ph);
+  return kind === 0 ? 2 * ph - 1 : kind === 1 ? (ph < .5 ? 1 : -1) : (ph < .5 ? 4 * ph - 1 : 3 - 4 * ph);
+}
+function drawScope() {
+  const [g, w, h] = setupCanvas($("#scope")), p = S.patch, kind = p[IDX.wave];
+  const ratio = Math.pow(2, (p[IDX.interval] - 12) / 12), det = 1 + p[IDX.detune] * 0.0035, sub = p[IDX.sub] / 100, cycles = 3;
+  g.strokeStyle = "#2a2f37"; g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
+  const draw = (fn, col, lw) => {
+    g.beginPath(); g.strokeStyle = col; g.lineWidth = lw;
+    for (let x = 0; x <= w; x++) { const y = h / 2 - fn(x / w * cycles) * (h / 2 - 6); x ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.stroke();
+  };
+  draw(t => wave(kind, t), "#4cc2d955", 1);
+  draw(t => wave(kind, t * ratio * det), "#f5a52455", 1);
+  if (sub) draw(t => wave(2, t / 2) * sub, "#5fd08a55", 1);
+  draw(t => (wave(kind, t) + wave(kind, t * ratio * det) + (sub ? wave(2, t / 2) * sub : 0)) / (2 + sub), "#e8eaed", 1.8);
+  $("#scopeInfo").textContent = `${D.waves[kind]}, B ${p[IDX.interval] === 12 ? "unison" : "+" + (p[IDX.interval] - 12) + " st"}`;
+}
+const VOICE_FLOW = [["wave", "Osc A+B"], ["sub", "Sub"], ["noise", "Noise"], ["pwm", "PWM"], ["sync", "Sync"], ["drift", "Drift"], ["glide", "Glide"], ["*filter", "Filter + env"], ["drive", "Drive"], ["destroy", "Destroy"]];
+const MIX_FLOW = [["crush", "Crush"], ["ring", "Ring"], ["phaser", "Phaser"], ["flange", "Flanger"], ["chorus", "Chorus"], ["tremolo", "Tremolo"], ["gate", "Gate"], ["delay", "Echo"], ["shimmer", "Shimmer"], ["rev", "Reverb"], ["limit", "Limiter"], ["*analog", "Analog"]];
+function focusCtl(k) {
+  if ($("#tab-patch").getAttribute("aria-selected") !== "true") showTab("patch");
+  const r = refs[k]; if (!r) return;
+  r.wrap.scrollIntoView({ block: "center", behavior: "smooth" });
+  r.wrap.classList.remove("pulse"); void r.wrap.offsetWidth; r.wrap.classList.add("pulse");
+}
+function buildFlow() {
+  const make = (box, list) => list.forEach(([k, n]) => {
+    const fixed = k === "wave" || k.startsWith("*");
+    const node = el("button", { class: "node" + (fixed ? " fixed" : "") + (k === "*analog" ? " anchor" : ""), "data-k": k, onclick: () => focusCtl(k) },
+      el("span", { class: "nn", text: n }), el("span", { class: "nv", text: "" }), el("i"));
+    box.append(el("div", { class: "stage" }, node));
+  });
+  make($("#flowVoice"), VOICE_FLOW); make($("#flowMix"), MIX_FLOW);
+}
+function drawFlow() {
+  const p = S.patch;
+  document.querySelectorAll(".node").forEach(n => {
+    const k = n.dataset.k; let on = false, txt = "", w = 0;
+    if (k === "wave") { on = true; txt = D.waves[p[0]]; }
+    else if (k === "*filter") { on = true; txt = p[IDX.fenv_on] ? `env ${p[IDX.fenv_amt]}` : "fixed"; }
+    else if (k === "*analog") { on = true; txt = "knobs"; }
+    else { const v = p[IDX[k]]; on = v > 0; txt = v ? String(v) : "off"; w = v; }
+    n.classList.toggle("on", on); n.querySelector(".nv").textContent = txt; n.style.setProperty("--w", w + "%");
+  });
+}
+function drawCpu() {
+  const d = S.diag, bar = $("#cpu .bar").children;
+  if (sim.on) { [...bar].forEach(i => i.style.width = "0"); $("#cpuTxt").textContent = "CPU: simulator"; $("#voiceTxt").textContent = ""; return; }
+  if (!d || performance.now() - d.at > 3000) { [...bar].forEach(i => i.style.width = "0"); $("#cpuTxt").textContent = "CPU: no data"; $("#voiceTxt").textContent = ""; return; }
+  if (d.sec.length) {
+    const sum = d.sec.reduce((a, b) => a + b, 0) || 1, scale = Math.min(1, d.peak / 100) * 100 / sum;
+    d.sec.forEach((v, i) => bar[i].style.width = Math.min(100, v * scale) + "%");
+  } else { [...bar].forEach((i, n) => i.style.width = n === 1 ? Math.min(100, d.peak) + "%" : "0"); }
+  $("#cpuTxt").textContent = `CPU peak ${d.peak.toFixed(0)}%` + (d.shed ? " (shedding)" : "");
+  $("#voiceTxt").textContent = `${d.voices} voices`;
+}
+
+/* ---------- header and info strip ---------- */
+function renderHeader() {
+  const p = D.presets[S.preset], f = factoryPatch(S.preset);
+  let diff = 0; for (let i = 0; i < 34; i++) if (S.patch[i] !== f[i]) diff++;
+  $("#nowNum").textContent = String(p.n).padStart(3, "0");
+  $("#nowName").textContent = p.name;
+  $("#nowFam").textContent = `${p.family.trim()} · bank ${p.bank}`;
+  const chip = $("#modChip"); chip.hidden = !diff; chip.textContent = `${diff} changed`;
+  chip.title = p.family === "USR" ? "Differs from the flat starting patch of a USER slot" : "Differs from the factory values (saved or unsaved tweaks)";
+}
+const ci = (label, value, cls = "", onclick) => el("span", { class: "ci " + cls, onclick, role: onclick ? "button" : null, tabindex: onclick ? 0 : null }, el("b", { text: label }), value);
+const FX_CHIPS = ["drive", "destroy", "crush", "ring", "phaser", "flange", "chorus", "tremolo", "gate", "delay", "wobble", "noise", "pwm", "sync", "drift", "glide", "shimmer", "limit"];
+function renderInfo() {
+  const p = S.patch, st = S.setup, v = k => p[IDX[k]];
+  $("#iSound").replaceChildren(
+    ci("Wave", ["Saw", "Square", "Triangle"][v("wave")]), ci("Osc B", fmt("interval")(v("interval"))),
+    ci("Sub", String(v("sub"))), ci("Env", `${D.envNames[v("env")]} ${fmt("time")(v("time"))}`),
+    ci("Filter", v("fenv_on") ? `env ${v("fenv_amt")}${v("fdec") ? ", decay " + v("fdec") : ""}` : "fixed"),
+    ci("Motion", v("motion_on") ? String(v("motion")) : "off"), ci("Reverb", String(v("rev"))));
+  const fx = FX_CHIPS.filter(k => v(k) > 0).map(k => ci(P[k].l, fmt(k)(v(k)), "fx", () => focusCtl(k)));
+  $("#iFx").replaceChildren(...(fx.length ? fx : [ci("", "no effects", "none")]));
+  $("#iPlay").replaceChildren(
+    ci("Scale", st.scale ? `${D.scales[st.scale].name.toLowerCase()} ${NOTE[st.root]}` : "off"),
+    ci("Chord", st.chord ? D.chordNames[st.chord].toLowerCase() : "off"),
+    ci("Arp", st.arp ? `${D.arpNames[st.arp].toLowerCase()} ${D.rateNames[st.rate]} ${st.oct + 1}oct` : "off"));
+  $("#iSeq").replaceChildren(ci("Synth", `${S.synth.bpm} BPM, ${S.running ? "running" : "stopped"}`), syncChip());
+}
+function syncChip() {
+  if (!S.live) return ci("", "offline", "none");
+  return seqSame() ? ci("", "same as synth", "ok") : ci("", "not sent yet", "warn");
+}
+
+/* ---------- presets: popup ---------- */
+let famFilter = null, lastFocus = null;
+function buildPresets() {
+  const fam = $("#fams"), seen = [];
+  D.presets.forEach(p => { if (!seen.includes(p.family)) seen.push(p.family); });
+  seen.forEach(f => fam.append(el("button", { class: "fam-btn", style: `--c:${famVar(f)}`, "aria-pressed": "false", title: FAMILY_NAMES[f.trim()] || f, text: f.trim(),
+    onclick: e => { famFilter = famFilter === f ? null : f; fam.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b === e.currentTarget && famFilter === f))); filterPresets(); } })));
+  const banks = $("#banks");
+  for (let b = 0; b < 6; b++) {
+    const tiles = el("div", { class: "tiles" });
+    D.presets.filter(p => p.bank === b + 1).forEach(p => {
+      const fxN = p.patch.slice(18).filter(v => v > 0).length;
+      const t = el("button", { class: "tile", style: `--c:${famVar(p.family)}`, "data-n": p.n - 1, "aria-label": `Preset ${p.n}: ${p.name}`, onclick: () => { loadPreset(p.n - 1); closePresets(); } },
+        el("span", { class: "tn", text: String(p.n).padStart(2, "0") }), el("span", { class: "tt", text: p.name }));
+      if (fxN) t.append(el("span", { class: "fx" }, ...Array.from({ length: Math.min(fxN, 5) }, () => el("i"))));
+      tiles.append(t);
+    });
+    banks.append(el("div", { class: "bank" }, el("h3", {}, el("b", { text: `Bank ${b + 1}` }), el("span", { text: BANK_NAMES[b] })), tiles));
+  }
+  $("#presetCount").textContent = "Dots: effects on";
+  $("#search").addEventListener("input", filterPresets);
+  $("#openPresets").onclick = openPresets; $("#closePresets").onclick = closePresets;
+  $("#prevPreset").onclick = () => loadPreset(S.preset - 1); $("#nextPreset").onclick = () => loadPreset(S.preset + 1);
+  $("#presetModal").addEventListener("pointerdown", e => { if (e.target.id === "presetModal") closePresets(); });
+  const view = which => { $("#pmBanks").setAttribute("aria-pressed", String(which === "banks")); $("#pmMap").setAttribute("aria-pressed", String(which === "map")); $("#pmBanksView").hidden = which !== "banks"; $("#pmMapView").hidden = which !== "map"; };
+  $("#pmBanks").onclick = () => view("banks"); $("#pmMap").onclick = () => view("map");
+}
+function openPresets() { lastFocus = document.activeElement; $("#presetModal").hidden = false; markPresetTile(); const cur = $(".tile[aria-current=true]"); $("#search").focus(); if (cur) cur.scrollIntoView({ block: "nearest" }); }
+function closePresets() { $("#presetModal").hidden = true; if (lastFocus) lastFocus.focus(); }
+function filterPresets() {
+  const q = $("#search").value.trim().toLowerCase();
+  document.querySelectorAll(".tile").forEach(t => {
+    const p = D.presets[+t.dataset.n], ok = (!famFilter || p.family === famFilter) && (!q || p.name.toLowerCase().includes(q) || p.family.toLowerCase().includes(q) || (FAMILY_NAMES[p.family.trim()] || "").toLowerCase().includes(q));
+    t.classList.toggle("dim", !ok);
+  });
+}
+function markPresetTile() {
+  document.querySelectorAll(".tile").forEach(t => t.setAttribute("aria-current", String(+t.dataset.n === S.preset)));
+  document.querySelectorAll("#matrix tr.r").forEach(r => r.classList.toggle("cur", +r.dataset.n === S.preset));
+}
+function updateEnvPick() { document.querySelectorAll("#envPick button").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.v === S.patch[IDX.env]))); }
+
+/* ---------- play settings ---------- */
+function buildSetup() {
+  const fill = (id, list, key) => {
+    const s = $(id); list.forEach((n, i) => s.append(el("option", { value: i, text: n })));
+    s.addEventListener("change", () => setSetup(key, +s.value));
+  };
+  fill("#sScale", D.scales.map(s => s.name), "scale"); fill("#sRoot", D.rootNames, "root"); fill("#sChord", D.chordNames, "chord");
+  fill("#sArp", D.arpNames, "arp"); fill("#sRate", D.rateNames, "rate"); fill("#sOct", D.octNames, "oct");
+  $("#btnSetup").addEventListener("click", () => { sendNow(CC_CMD, 4); toast(S.live ? "Play settings and sequence saved in the synth" : "Offline: nothing saved"); });
+}
+function refreshSetup() {
+  const st = S.setup;
+  $("#sScale").value = st.scale; $("#sRoot").value = st.root; $("#sChord").value = st.chord;
+  $("#sArp").value = st.arp; $("#sRate").value = st.rate; $("#sOct").value = st.oct;
+  drawRing(); drawPiano();
+}
+function chordIntervals() {
+  const c = S.setup.chord;
+  if (c === 0) return [];
+  if (c >= 10) return S.setup.scale ? (c === 10 ? [0, 2, 4] : [0, 2, 4, 6]).map(d => degree(d) - degree(0)) : D.chords[c === 10 ? 4 : 7];
+  return D.chords[c];
+}
+function drawRing() {
+  const [g, w, h] = setupCanvas($("#ring")), st = S.setup.scale ? D.scales[S.setup.scale].steps : null, root = S.setup.root;
+  const keyW = w / 12, chord = chordIntervals();
+  for (let i = 0; i < 12; i++) {
+    const black = BLACK.includes(i), rel = (i - root + 12) % 12;
+    const inScale = st ? st.includes(rel) : false, inChord = chord.some(iv => ((iv % 12) + 12) % 12 === rel);
+    g.fillStyle = st ? (inChord ? "#f5a524" : inScale ? "#4cc2d9" : "#1d2127") : (black ? "#14171b" : "#222730");
+    g.fillRect(i * keyW + 1, 0, keyW - 2, black ? h * .62 : h);
+    g.fillStyle = st && (inScale || inChord) ? "#0e1013" : "#959ca8"; g.font = "11px ui-monospace, Menlo, monospace"; g.textAlign = "center";
+    g.fillText(NOTE[i], i * keyW + keyW / 2, black ? h * .5 : h - 8);
+    if (i === root && st) { g.fillStyle = "#0e1013"; g.fillRect(i * keyW + keyW / 2 - 2, h - 5, 4, 3); }
+  }
+  $("#ringCap").textContent = st ? `${D.scales[S.setup.scale].name} from ${NOTE[root]}: each key is the next note of the scale` : "No scale: the 16 keys are 16 semitones from B2";
+}
+
+/* ---------- keyboard ---------- */
+const WHITES = [0, 1, 3, 5, 6, 8, 10, 12, 13, 15], BLACKS = [2, 4, 7, 9, 11, 14];
+const KEYMAP = { a: 0, s: 1, d: 3, f: 5, g: 6, h: 8, j: 10, k: 12, l: 13, ";": 15, e: 2, r: 4, y: 7, u: 9, i: 11, p: 14 };
+const degree = d => { const sc = D.scales[S.setup.scale].steps, len = sc.length; return 48 + S.setup.root + 12 * Math.floor(d / len) + sc[((d % len) + len) % len]; };
+const keyPitch = k => clamp((S.setup.scale ? degree(k) : 47 + k) + 12 * S.oct, 0, 127);
+function keyNotes(k) {
+  let c = S.setup.chord;
+  if (c >= 10 && S.setup.scale) return Array.from({ length: c === 10 ? 3 : 4 }, (_, j) => clamp(degree(k + 2 * j) + 12 * S.oct, 0, 127));
+  if (c >= 10) c = c === 10 ? 4 : 7;
+  const r = keyPitch(k); return D.chords[c].map(iv => clamp(r + iv, 0, 127));
+}
+function buildPiano() {
+  const box = $("#piano"); box.replaceChildren();
+  const ww = 100 / WHITES.length;
+  const mk = (k, cls, left, width) => {
+    const b = el("button", { class: cls, "data-k": k, style: `left:${left}%;width:${width}%`, "aria-label": `Key ${k + 1}` }, el("span", { class: "kn" }), el("span", { class: "kc" }));
+    b.addEventListener("pointerdown", e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* no active pointer: keep playing */ } keyDown(k); });
+    b.addEventListener("pointerup", () => keyUp(k)); b.addEventListener("pointercancel", () => keyUp(k));
+    return b;
+  };
+  WHITES.forEach((k, i) => box.append(mk(k, "wk", i * ww, ww)));
+  BLACKS.forEach(k => { const w = WHITES.indexOf(k - 1) + 1; box.append(mk(k, "bk", w * ww - ww * .3, ww * .6)); });
+  drawPiano();
+}
+function drawPiano() {
+  document.querySelectorAll("#piano button").forEach(b => {
+    const k = +b.dataset.k, n = keyNotes(k);
+    b.querySelector(".kn").textContent = noteName(n[0]) + (n.length > 1 ? "+" : "");
+    const ck = Object.entries(KEYMAP).find(([, v]) => v === k); b.querySelector(".kc").textContent = ck ? ck[0].toUpperCase() : "";
+  });
+  $("#octOut").textContent = "octave " + (S.oct > 0 ? "+" : "") + S.oct;
+}
+const down = new Map();
+function keyDown(k) {
+  if (down.has(k)) return;
+  const notes = keyNotes(k); down.set(k, notes);
+  notes.forEach(n => { rawSend([0x90, n, 100]); S.held.set(n, (S.held.get(n) || 0) + 1); });
+  document.querySelector(`#piano [data-k="${k}"]`).classList.add("down"); drawActivity();
+}
+function keyUp(k) {
+  const notes = down.get(k); if (!notes) return; down.delete(k);
+  notes.forEach(n => { rawSend([0x80, n, 0]); const c = (S.held.get(n) || 1) - 1; c ? S.held.set(n, c) : S.held.delete(n); });
+  document.querySelector(`#piano [data-k="${k}"]`).classList.remove("down"); drawActivity();
+}
+function markSynthKeys() { document.querySelectorAll("#piano button").forEach(b => b.classList.toggle("synth", keyNotes(+b.dataset.k).some(n => S.synthNotes.has(n)))); }
+function drawActivity() {
+  const [g, w, h] = setupCanvas($("#activity")), lo = 36, hi = 96, kw = w / (hi - lo + 1);
+  for (let n = lo; n <= hi; n++) {
+    const black = BLACK.includes(n % 12), x = (n - lo) * kw;
+    g.fillStyle = S.held.has(n) ? "#f5a524" : S.synthNotes.has(n) ? "#4cc2d9" : black ? "#2b3038" : "#454c57";
+    g.fillRect(x, 0, kw - .5, black ? h * .6 : h);
+  }
+  const names = [...new Set([...S.held.keys(), ...S.synthNotes])].sort((a, b) => a - b).map(noteName);
+  $("#held").textContent = names.join(" ");
+}
+window.addEventListener("keydown", e => {
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.id === "roll" || (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== "range")) return;
+  if (e.key === "Escape" && !$("#presetModal").hidden) { closePresets(); return; }
+  const k = KEYMAP[e.key.toLowerCase()]; if (k !== undefined) { e.preventDefault(); keyDown(k); }
+});
+window.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#presetModal").hidden) closePresets(); });
+window.addEventListener("keyup", e => { const k = KEYMAP[e.key.toLowerCase()]; if (k !== undefined) keyUp(k); });
+window.addEventListener("blur", () => [...down.keys()].forEach(keyUp));
+
+/* ---------- step editor ---------- */
+/* A step is 0 for a rest, else pitch + 13 (pitch -12 to +24 semitones from C4): the firmware's CC value. */
+const LO = -12, HI = 24, ROWS = HI - LO + 1, ROW_H = 12, HEAD = 24, KEY_W = 52;
+const seq = {
+  pat: { steps: new Uint8Array(16), bpm: 86 }, stored: false, sel: 0, undo: [], clip: null,
+  q: { root: 0, scale: 0, lock: false, density: 70, audition: true, live: false }, lib: [],
+};
+const pitchOf = i => seq.pat.steps[i] ? seq.pat.steps[i] - 13 : null;
+const codeOf = p => p === null ? 0 : clamp(p, LO, HI) + 13;
+function scaleNotes() {
+  const sc = seq.q.scale ? D.scales[seq.q.scale].steps : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+  const out = []; for (let p = LO; p <= HI; p++) if (sc.includes((((60 + p - seq.q.root) % 12) + 12) % 12)) out.push(p);
+  return out;
+}
+function snap(p) { const n = scaleNotes(); return n.reduce((b, x) => Math.abs(x - p) < Math.abs(b - p) ? x : b, n[0]); }
+function loadSeqState() {
+  const saved = store.get("jt4000.cinema.pattern", null);
+  if (saved && Array.isArray(saved.steps) && saved.steps.length === 16) { seq.pat.steps = Uint8Array.from(saved.steps.map(v => clamp(v | 0, 0, 37))); seq.pat.bpm = clamp(saved.bpm | 0 || 86, 60, 180); seq.stored = true; }
+  Object.assign(seq.q, store.get("jt4000.cinema.seqprefs", {}));
+  seq.lib = store.get("jt4000.cinema.library", []);
+}
+function savePat() { store.set("jt4000.cinema.pattern", { steps: [...seq.pat.steps], bpm: seq.pat.bpm }); }
+function savePrefs() { store.set("jt4000.cinema.seqprefs", seq.q); }
+function pushUndo() { seq.undo.push({ steps: Uint8Array.from(seq.pat.steps), bpm: seq.pat.bpm }); if (seq.undo.length > 60) seq.undo.shift(); }
+function seqSame() {
+  if (!S.synth.known) return false;
+  for (let i = 0; i < 16; i++) if (seq.pat.steps[i] !== S.synth.steps[i]) return false;
+  return seq.pat.bpm === S.synth.bpm;
+}
+function changed() {
+  savePat();
+  if (seq.q.live) pushSeq(false);
+  renderSeq();
+}
+function pushSeq(keep) {
+  if (!S.live) { toast("Offline: connect the synth to send"); return; }
+  for (let i = 0; i < 16; i++) { S.localEdit["t" + i] = performance.now(); sendNow(CC_STEP + i, seq.pat.steps[i]); }
+  sendNow(CC_TEMPO, seq.pat.bpm - 60);
+  S.synth.steps = Uint8Array.from(seq.pat.steps); S.synth.bpm = seq.pat.bpm; S.synth.known = true;
+  if (keep) { sendNow(CC_CMD, 4); toast("Pattern sent and saved in the synth"); }
+  renderSeq(); renderInfo();
+}
+function pullSeq() {
+  if (!S.synth.known) { toast("No data from the synth yet"); return; }
+  pushUndo(); seq.pat.steps = Uint8Array.from(S.synth.steps); seq.pat.bpm = S.synth.bpm; savePat(); renderSeq(); toast("Pattern fetched from the synth");
+}
+function setStep(i, p) {
+  if (p !== null) { p = clamp(p, LO, HI); if (seq.q.lock && seq.q.scale) p = snap(p); }
+  seq.pat.steps[i] = codeOf(p);
+}
+const ACTIONS = {
+  shiftL: () => { const s = seq.pat.steps; seq.pat.steps = Uint8Array.from([...s.slice(1), s[0]]); },
+  shiftR: () => { const s = seq.pat.steps; seq.pat.steps = Uint8Array.from([s[15], ...s.slice(0, 15)]); },
+  up1: () => transpose(1), down1: () => transpose(-1), up12: () => transpose(12), down12: () => transpose(-12),
+  reverse: () => { seq.pat.steps = Uint8Array.from([...seq.pat.steps].reverse()); },
+  invert: () => {
+    const act = [...seq.pat.steps].filter(Boolean).map(c => c - 13); if (!act.length) return;
+    const sum = Math.min(...act) + Math.max(...act);
+    seq.pat.steps = seq.pat.steps.map(c => c ? codeOf(sum - (c - 13)) : 0);
+  },
+  clear: () => { seq.pat.steps = new Uint8Array(16); },
+  copy: () => { seq.clip = { steps: [...seq.pat.steps], bpm: seq.pat.bpm }; toast("Pattern copied"); return false; },
+  paste: () => { if (!seq.clip) { toast("Nothing copied"); return false; } seq.pat.steps = Uint8Array.from(seq.clip.steps); },
+  fit: () => { seq.pat.steps = seq.pat.steps.map(c => c ? codeOf(snap(c - 13)) : 0); },
+  new: () => {
+    const notes = scaleNotes().filter(p => p >= -12 && p <= 12); let idx = notes.indexOf(snap(0)); if (idx < 0) idx = 0;
+    const out = new Uint8Array(16);
+    for (let i = 0; i < 16; i++) {
+      if (i === 0 || Math.random() * 100 < seq.q.density) { idx = clamp(idx + Math.round((Math.random() + Math.random() - 1) * 5), 0, notes.length - 1); out[i] = codeOf(notes[idx]); }
+    }
+    seq.pat.steps = out;
+  },
+  mutate: () => {
+    const notes = scaleNotes();
+    for (let k = 0; k < 3; k++) {
+      const i = Math.floor(Math.random() * 16), c = seq.pat.steps[i];
+      if (!c || Math.random() < .25) seq.pat.steps[i] = c ? 0 : codeOf(notes[Math.floor(Math.random() * notes.length)]);
+      else { let j = notes.indexOf(snap(c - 13)); j = clamp(j + (Math.random() < .5 ? -1 : 1) * (1 + Math.floor(Math.random() * 2)), 0, notes.length - 1); seq.pat.steps[i] = codeOf(notes[j]); }
+    }
+  },
+};
+function transpose(n) { seq.pat.steps = seq.pat.steps.map(c => c ? codeOf(c - 13 + n) : 0); }
+function runAction(a) {
+  if (a === "undo") { const u = seq.undo.pop(); if (!u) { toast("Nothing to undo"); return; } seq.pat.steps = u.steps; seq.pat.bpm = u.bpm; changed(); return; }
+  pushUndo();
+  if (ACTIONS[a]() === false) { seq.undo.pop(); return; }
+  changed();
+}
+
+/* the piano roll */
+const roll = () => $("#roll");
+function rollGeom() { const c = roll(), w = c.clientWidth || 800; return { w, colW: (w - KEY_W) / 16 }; }
+function drawRoll() {
+  const c = roll(); c.dataset.h = String(HEAD + ROWS * ROW_H);
+  const [g, w, h] = setupCanvas(c), { colW } = rollGeom();
+  const scale = seq.q.scale ? new Set(D.scales[seq.q.scale].steps) : null;
+  g.font = "10px ui-monospace, Menlo, monospace"; g.textBaseline = "middle";
+  for (let r = 0; r < ROWS; r++) {
+    const p = HI - r, note = 60 + p, pc = ((note % 12) + 12) % 12, y = HEAD + r * ROW_H, black = BLACK.includes(pc);
+    const inScale = scale ? scale.has((((note - seq.q.root) % 12) + 12) % 12) : false;
+    g.fillStyle = black ? "#0b0d10" : "#11141a"; g.fillRect(KEY_W, y, w - KEY_W, ROW_H);
+    if (inScale) { g.fillStyle = "#4cc2d912"; g.fillRect(KEY_W, y, w - KEY_W, ROW_H); }
+    g.fillStyle = black ? "#22262c" : "#e9e6df"; g.fillRect(0, y, KEY_W - 2, ROW_H - 1);
+    if (pc === 0 || p === 0) { g.fillStyle = black ? "#cdd2d9" : "#222"; g.textAlign = "right"; g.fillText(noteName(note), KEY_W - 8, y + ROW_H / 2 + 1); }
+    if (inScale && pc === ((seq.q.root % 12) + 12) % 12) { g.fillStyle = "#4cc2d9"; g.fillRect(0, y + 1, 3, ROW_H - 3); }
+    g.fillStyle = pc === 0 ? "#2f3540" : "#171b21"; g.fillRect(KEY_W, y + ROW_H - 1, w - KEY_W, 1);
+  }
+  g.fillStyle = "#f5a52433"; g.fillRect(KEY_W, HEAD + (HI - 0) * ROW_H + ROW_H - 1, w - KEY_W, 1);
+  for (let i = 0; i < 16; i++) {
+    const x = KEY_W + i * colW;
+    if (i === seq.sel) { g.fillStyle = "#f5a52414"; g.fillRect(x, HEAD, colW, ROWS * ROW_H); }
+    g.fillStyle = i % 4 === 0 ? "#3a414c" : "#1b2027"; g.fillRect(x, HEAD, 1, ROWS * ROW_H);
+    const p = pitchOf(i);
+    g.textAlign = "center"; g.fillStyle = i === seq.sel ? "#f5a524" : "#959ca8";
+    g.fillText(`${i + 1}  ${p === null ? "·" : noteName(60 + p)}`, x + colW / 2, HEAD / 2);
+    if (p !== null) {
+      const y = HEAD + (HI - p) * ROW_H;
+      const grad = g.createLinearGradient(0, y, 0, y + ROW_H); grad.addColorStop(0, "#ffd47a"); grad.addColorStop(1, "#e0901a");
+      g.fillStyle = grad; g.beginPath(); g.roundRect(x + 3, y + 1, colW - 6, ROW_H - 2, 3); g.fill();
+      if (i === seq.sel) { g.strokeStyle = "#fff"; g.lineWidth = 1.5; g.stroke(); }
+    }
+  }
+  g.fillStyle = "#3a414c"; g.fillRect(KEY_W + 16 * colW, HEAD, 1, ROWS * ROW_H);
+  const parts = [...seq.pat.steps].map((c, i) => `step ${i + 1} ${c ? noteName(60 + c - 13) : "rest"}`);
+  c.setAttribute("aria-label", `Step editor, step ${seq.sel + 1} selected. ${parts.join(", ")}`);
+}
+function rollHit(e) {
+  const c = roll(), r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, { colW } = rollGeom();
+  return { x, y, col: Math.floor((x - KEY_W) / colW), row: clamp(Math.floor((y - HEAD) / ROW_H), 0, ROWS - 1) };
+}
+let audNote = null;
+function auditionOn(p) { if (!seq.q.audition) return; auditionOff(); const n = 60 + p; rawSend([0x90, n, 100]); audNote = n; }
+function auditionOff() { if (audNote !== null) { rawSend([0x80, audNote, 0]); audNote = null; } }
+function buildRoll() {
+  const c = roll(); let drag = null;
+  c.addEventListener("pointerdown", e => {
+    const h = rollHit(e); c.focus();
+    if (h.x < KEY_W && h.y >= HEAD) { const p = HI - h.row; auditionOn(p); drag = { piano: true }; try { c.setPointerCapture(e.pointerId); } catch { /* ignore */ } return; }
+    if (h.col < 0 || h.col > 15) return;
+    seq.sel = h.col;
+    if (h.y < HEAD) { drawRoll(); return; }
+    const p = HI - h.row, cur = pitchOf(h.col);
+    pushUndo(); drag = { col: h.col, row: h.row, del: cur === p, moved: false };
+    if (cur !== p) { setStep(h.col, p); auditionOn(pitchOf(h.col)); changed(); } else drawRoll();
+    try { c.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+  });
+  c.addEventListener("pointermove", e => {
+    if (!drag) return; const h = rollHit(e);
+    if (drag.piano) { const p = HI - h.row; if (p !== audNoteP()) auditionOn(p); return; }
+    if (h.row !== drag.row) {
+      drag.row = h.row; drag.moved = true; setStep(drag.col, HI - h.row); auditionOn(pitchOf(drag.col)); changed();
+    }
+  });
+  const end = () => {
+    if (!drag) return;
+    if (!drag.piano && drag.del && !drag.moved) { setStep(drag.col, null); changed(); }
+    auditionOff(); drag = null;
+  };
+  c.addEventListener("pointerup", end); c.addEventListener("pointercancel", end);
+  c.addEventListener("keydown", e => {
+    const i = seq.sel, p = pitchOf(i); let used = true;
+    if (e.key === "ArrowRight") seq.sel = (i + 1) % 16;
+    else if (e.key === "ArrowLeft") seq.sel = (i + 15) % 16;
+    else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      const d = (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 12 : 1); pushUndo();
+      if (p === null) setStep(i, 0); else setStep(i, p + d);
+      auditionOn(pitchOf(i)); changed(); setTimeout(auditionOff, 250); used = true;
+    } else if (e.key === "Delete" || e.key === "Backspace") { pushUndo(); setStep(i, null); changed(); }
+    else if (e.key === " " || e.key === "Enter") { pushUndo(); setStep(i, p === null ? 0 : null); changed(); }
+    else used = false;
+    if (used) { e.preventDefault(); drawRoll(); }
+  });
+}
+const audNoteP = () => audNote === null ? null : audNote - 60;
+
+function renderSeq() {
+  const bpm = seq.pat.bpm;
+  $("#tempo").value = bpm; $("#tempoOut").textContent = bpm + " BPM";
+  $("#btnRun").setAttribute("aria-pressed", String(S.running)); $("#btnRun").textContent = S.running ? "Stop" : "Start";
+  $("#btnLive").setAttribute("aria-pressed", String(seq.q.live));
+  $("#qLock").setAttribute("aria-pressed", String(seq.q.lock)); $("#qAudition").setAttribute("aria-pressed", String(seq.q.audition));
+  $("#qRoot").value = seq.q.root; $("#qScale").value = seq.q.scale; $("#qDensity").value = seq.q.density;
+  const b = $("#syncBadge"); b.replaceChildren(syncChip());
+  renderLib(); drawRoll(); renderInfo();
+}
+function renderLib() {
+  const s = $("#libSel"), keep = s.value;
+  s.replaceChildren(...(seq.lib.length ? seq.lib.map((p, i) => el("option", { value: i, text: p.name })) : [el("option", { value: "", text: "nothing saved yet" })]));
+  if (keep && +keep < seq.lib.length) s.value = keep;
+}
+function buildSeq() {
+  loadSeqState(); buildRoll();
+  const fillSel = (id, list) => list.forEach((n, i) => $(id).append(el("option", { value: i, text: n })));
+  fillSel("#qRoot", D.rootNames); fillSel("#qScale", ["Chromatic", ...D.scales.slice(1).map(s => s.name.toLowerCase())]);
+  $("#qRoot").onchange = e => { seq.q.root = +e.target.value; savePrefs(); renderSeq(); };
+  $("#qScale").onchange = e => { seq.q.scale = +e.target.value; savePrefs(); renderSeq(); };
+  $("#qDensity").oninput = e => { seq.q.density = +e.target.value; savePrefs(); };
+  $("#qLock").onclick = () => { seq.q.lock = !seq.q.lock; savePrefs(); renderSeq(); };
+  $("#qAudition").onclick = () => { seq.q.audition = !seq.q.audition; savePrefs(); renderSeq(); };
+  $("#btnLive").onclick = () => { seq.q.live = !seq.q.live; savePrefs(); if (seq.q.live) pushSeq(false); renderSeq(); };
+  document.querySelectorAll("[data-act]").forEach(b => b.onclick = () => runAction(b.dataset.act));
+  $("#tempo").oninput = e => { seq.pat.bpm = +e.target.value; savePat(); if (seq.q.live) { sendCC(CC_TEMPO, seq.pat.bpm - 60); S.synth.bpm = seq.pat.bpm; } renderSeq(); };
+  $("#btnRun").onclick = () => { S.running = !S.running; S.localEdit.run = performance.now(); sendNow(CC_TRANSPORT, S.running ? 127 : 0); renderSeq(); renderInfo(); };
+  $("#btnPush").onclick = () => pushSeq(false); $("#btnPull").onclick = pullSeq; $("#btnKeep").onclick = () => pushSeq(true);
+  $("#libSave").onclick = () => {
+    const name = $("#libName").value.trim() || `Pattern ${seq.lib.length + 1}`, at = seq.lib.findIndex(p => p.name === name);
+    const item = { name, steps: [...seq.pat.steps], bpm: seq.pat.bpm };
+    if (at >= 0) seq.lib[at] = item; else seq.lib.push(item);
+    store.set("jt4000.cinema.library", seq.lib); renderLib(); $("#libSel").value = at >= 0 ? at : seq.lib.length - 1; toast(`"${name}" saved in this browser`);
+  };
+  $("#libLoad").onclick = () => { const p = seq.lib[+$("#libSel").value]; if (!p) return; pushUndo(); seq.pat.steps = Uint8Array.from(p.steps); seq.pat.bpm = p.bpm; $("#libName").value = p.name; changed(); };
+  $("#libDel").onclick = () => { const i = +$("#libSel").value, p = seq.lib[i]; if (!p || !confirm(`Delete pattern "${p.name}" from the library?`)) return; seq.lib.splice(i, 1); store.set("jt4000.cinema.library", seq.lib); renderLib(); };
+  $("#seqExport").onclick = () => {
+    const name = $("#libName").value.trim() || "pattern", data = { format: "jt4000-cinema-pattern", version: 1, name, bpm: seq.pat.bpm, steps: [...seq.pat.steps] };
+    const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" })), download: `cinema-${name.toLowerCase().replace(/\W+/g, "-")}.json` });
+    a.click(); URL.revokeObjectURL(a.href);
+  };
+  $("#seqImport").onclick = () => $("#seqFile").click();
+  $("#seqFile").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; e.target.value = "";
+    try {
+      const d = JSON.parse(await f.text());
+      if (d.format !== "jt4000-cinema-pattern" || !Array.isArray(d.steps) || d.steps.length !== 16) throw new Error("not a valid pattern file");
+      pushUndo(); seq.pat.steps = Uint8Array.from(d.steps.map(v => clamp(v | 0, 0, 37))); seq.pat.bpm = clamp(d.bpm | 0 || 86, 60, 180); $("#libName").value = d.name || ""; changed(); toast("Pattern loaded");
+    } catch (err) { toast("Import failed: " + err.message); }
+  };
+}
+
+/* ---------- preset map ---------- */
+function buildMatrix() {
+  const t = $("#matrix"), head = el("tr", {}, el("th", { class: "rn" }));
+  F.forEach((f, i) => head.append(el("th", { class: i < D.coreCount ? "g1" : "g2", title: P[f].l }, el("div", { text: P[f].l }))));
+  t.append(el("thead", {}, head));
+  const body = el("tbody");
+  D.presets.forEach(p => {
+    const tr = el("tr", { class: "r", "data-n": p.n - 1, onclick: () => { loadPreset(p.n - 1); closePresets(); } },
+      el("th", { class: "rn", style: `--c:${famVar(p.family)}` }, el("i"), el("span", { class: "n", text: String(p.n).padStart(2, "0") }), p.name));
+    p.patch.forEach((v, i) => {
+      const f = F[i], lo = P[f].min || 0, rel = (v - lo) / (MAX[f] - lo);
+      const isFlag = ["fenv_on", "motion_on", "wave", "env", "interval", "pmod", "fdec"].includes(f);
+      const on = i < D.coreCount ? (f === "pmod" ? v !== 50 : f === "interval" ? v !== 12 : f === "wave" || f === "env" ? true : v > 0) : v > 0;
+      const td = el("td", { class: i === D.coreCount ? "sep" : "", title: `${p.name}: ${P[f].l} = ${fmt(f)(v)}` });
+      td.style.setProperty("--k", i < D.coreCount ? "#f5a524" : "#4cc2d9");
+      td.style.setProperty("--v", isFlag ? (on ? (f === "wave" || f === "env" ? .35 + .09 * v : 0.55) : 0) : rel * 0.95);
+      tr.append(td);
+    });
+    body.append(tr);
+  });
+  t.append(body);
+  const foot = el("tr", {}, el("td", { class: "rn", style: "position:sticky;left:0;text-align:left;padding-left:6px", text: "presets using this" }));
+  F.forEach((f, i) => {
+    const n = D.presets.slice(0, 80).filter(p => { const v = p.patch[i]; return f === "wave" || f === "env" ? true : f === "pmod" ? v !== 50 : f === "interval" ? v !== 12 : v > 0; }).length;
+    foot.append(el("td", { text: f === "wave" || f === "env" ? "" : n, title: `${P[f].l}: ${n} of the 80 factory presets` }));
+  });
+  t.append(el("tfoot", {}, foot));
+}
+
+/* ---------- inventory ---------- */
+function buildInventory() {
+  const inv = $("#inv"), fac = D.presets.slice(0, 80);
+  const use = f => fac.filter(p => p.patch[IDX[f]] > 0).length;
+  const stat = (n, t) => el("div", { class: "stat" }, el("span", { class: "big", text: n }), el("span", { class: "t", text: t }));
+  const card = (title, cls, ...kids) => el("div", { class: "card " + (cls || "") }, el("h2", { text: title }), ...kids);
+  const list = rows => el("ul", { class: "plain" }, ...rows.map(([a, b, c]) => el("li", {}, el("b", { text: a }), el("span", { class: "d", text: b }), c != null ? el("span", { class: "c", text: c }) : null)));
+  inv.append(card("Sound", "",
+    stat("96", "presets: 80 factory in five banks, 16 USER slots"), stat("8", "voices, each with 2 oscillators and a sub"),
+    stat("8", "envelope shapes: " + D.envNames.join(", ")), stat("3", "waveforms: saw, square, triangle"),
+    el("div", { class: "note", text: "Each voice has a resonant low-pass filter with its own envelope and poly-mod. On the synth the analog filter with the cutoff and resonance knobs comes after that." })));
+  const fxRows = [["drive", "Overdrive per voice, after the filter"], ["destroy", "Wavefolder and hard clip per voice"], ["crush", "Sample rate and bit reduction of the mix"], ["delay", "Echo with time, feedback and darkness"], ["wobble", "Tape wow and flutter"],
+    ["chorus", "Chorus with three taps"], ["flange", "Flanger"], ["phaser", "Phaser with four stages"], ["tremolo", "Tremolo on the tempo"], ["shimmer", "Octave grains in the reverb"], ["limit", "Master limiter"], ["noise", "Noise in every voice"],
+    ["pwm", "Pulse width modulation"], ["sync", "Oscillator sync, swept by the envelope"], ["drift", "Analog drift"], ["glide", "Portamento"], ["gate", "Rhythmic gate"], ["ring", "Ring modulation"]];
+  inv.append(card("Effects and sound options in the menu", "wide", list(fxRows.map(([f, d]) => [P[f].l, d, `${use(f)}/80`])),
+    el("div", { class: "note", text: "Right: in how many of the 80 factory presets the effect is on. The menu has 21 items that belong to the preset (the 18 above plus echo time, feedback and darkness)." })));
+  inv.append(card("Play", "",
+    list([["Scales", D.scales.slice(1).map(s => s.name.toLowerCase()).join(", ")], ["Chords", D.chordNames.slice(1).join(", ").toLowerCase()], ["Arpeggiator", `${D.arpNames.slice(1).join(", ").toLowerCase()}; ${D.rateNames.join(", ")}; 1 to 3 octaves`],
+      ["Sequencer", "16 steps, -12 to +24 semitones, 60 to 180 BPM, plays with the preset and sends USB MIDI notes"], ["Latch", "Holds notes after release"]])));
+  inv.append(card("Saving", "",
+    list([["Tweaks", "per preset in the EEPROM: hold SELECT for 1 to 3 s to save, longer than 3 s resets to factory"], ["USER", "16 slots that start as a flat pad"], ["Setup", "scale, chord, arp, tempo and the whole sequence are kept after power-off"]])));
+  inv.append(card("USB MIDI", "",
+    list([["In", "notes with velocity, program change 0 to 95, CC 1, aftertouch"], ["Out", "played notes and the sequence"], ["Editor", "CC 20 to 85 and 100 control the synth, a SysEx dump (F0 7D 02) reports its state back"], ["Load", "F0 7D 03 four times a second: load, voices, shedding"]])));
+  inv.append(card("Protecting the audio", "",
+    list([["Above 85%", "dying voices release four times faster until the load is below 60%"], ["Above 92%", "emergency brake: one voice is dropped per block so the main loop does not starve"], ["RAM", "the audio code runs from RAM, without wait states"]]),
+    el("div", { class: "note", text: "Heavy effects on top of held voices cost extra. The load meter in the header shows the worst block of the last moment." })));
+  const hist = el("div", { class: "tl" });
+  const newest = D.history.filter(h => /cinema|editor/i.test(h.subject)).slice(0, 14);
+  D.uncommitted.length && hist.append(el("span", { class: "dt", text: "now" }), el("span", {}, `Not committed yet: ${D.uncommitted.join(", ")}`));
+  newest.forEach(h => hist.append(el("span", { class: "dt", text: h.date.slice(5) }), el("span", { text: h.subject.replace(/^cinema: /, "") })));
+  inv.append(card("Recent changes (from git)", "wide", hist));
+  inv.append(card("Note", "", el("div", { class: "note", style: "margin-top:0", text: "The presets were written without being heard on the synth. Judge by ear and adjust in the editor." })));
+}
+
+/* ---------- patch library and session (this browser only) ---------- */
+const PLIB = "jt4000.cinema.patches", SESSION = "jt4000.cinema.session";
+let patchLib = store.get(PLIB, []);
+const validPatch = v => Array.isArray(v) && v.length === 34 && v.every(n => Number.isFinite(n));
+patchLib = patchLib.filter(p => p && typeof p.name === "string" && validPatch(p.values));
+function renderPatchLib() {
+  const sel = $("#plSel"), keep = sel.value;
+  sel.replaceChildren(...(patchLib.length ? patchLib.map((p, i) => el("option", { value: i, text: p.base ? `${p.name}  (from ${p.base})` : p.name })) : [el("option", { value: "", text: "nothing saved yet" })]));
+  if (keep && +keep < patchLib.length) sel.value = keep;
+  $("#plNote").textContent = `${patchLib.length} in this browser only; use Export library for a backup`;
+}
+function buildPatchLib() {
+  renderPatchLib();
+  $("#plSave").onclick = () => {
+    const name = $("#plName").value.trim() || `Patch ${patchLib.length + 1}`, at = patchLib.findIndex(p => p.name === name);
+    if (at >= 0 && !confirm(`Replace the saved patch "${name}"?`)) return;
+    const item = { name, base: D.presets[S.preset].name, values: [...S.patch] };
+    if (at >= 0) patchLib[at] = item; else patchLib.push(item);
+    store.set(PLIB, patchLib); renderPatchLib(); $("#plSel").value = at >= 0 ? at : patchLib.length - 1;
+    toast(`"${name}" saved in this browser`);
+  };
+  $("#plLoad").onclick = () => {
+    const p = patchLib[+$("#plSel").value]; if (!p) return;
+    applyPatchBytes(p.values); $("#plName").value = p.name;
+    toast(S.live ? `"${p.name}" loaded into preset ${S.preset + 1}. Save to synth to keep it there.` : `"${p.name}" loaded (offline: only in the editor)`);
+  };
+  $("#plDel").onclick = () => {
+    const i = +$("#plSel").value, p = patchLib[i];
+    if (!p || !confirm(`Delete the saved patch "${p.name}"?`)) return;
+    patchLib.splice(i, 1); store.set(PLIB, patchLib); renderPatchLib();
+  };
+  $("#plExport").onclick = () => {
+    const data = { format: "jt4000-cinema-library", version: 1, fields: F, patches: patchLib };
+    const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" })), download: "cinema-patch-library.json" });
+    a.click(); URL.revokeObjectURL(a.href);
+  };
+  $("#plImport").onclick = () => $("#plFile").click();
+  $("#plFile").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; e.target.value = "";
+    try {
+      const d = JSON.parse(await f.text());
+      if (d.format !== "jt4000-cinema-library" || !Array.isArray(d.patches) || !Array.isArray(d.fields) || d.fields.join() !== F.join()) throw new Error("not a library file for this firmware");
+      let n = 0;
+      for (const p of d.patches) {
+        if (!p || typeof p.name !== "string" || !validPatch(p.values)) continue;
+        const item = { name: p.name.slice(0, 40), base: typeof p.base === "string" ? p.base.slice(0, 40) : "", values: p.values.map(Number) }, at = patchLib.findIndex(q => q.name === item.name);
+        if (at >= 0) patchLib[at] = item; else patchLib.push(item);
+        n++;
+      }
+      store.set(PLIB, patchLib); renderPatchLib(); toast(`${n} patches imported`);
+    } catch (err) { toast("Import failed: " + err.message); }
+  };
+}
+/* The editor remembers where you were: reload the page and the preset, patch and play settings are back. */
+function restoreSession() {
+  const d = store.get(SESSION, null);
+  if (!d || !validPatch(d.patch) || !(d.preset >= 0 && d.preset < 96)) return;
+  S.preset = d.preset | 0;
+  d.patch.forEach((v, i) => { S.patch[i] = clamp(Math.round(v), i === IDX.interval ? 12 : 0, MAX[F[i]]); });
+  const st = d.setup || {}, lim = { scale: D.scales.length - 1, root: 11, chord: D.chordNames.length - 1, arp: D.arpNames.length - 1, rate: D.rateNames.length - 1, oct: D.octNames.length - 1 };
+  for (const k of Object.keys(lim)) if (Number.isInteger(st[k])) S.setup[k] = clamp(st[k], 0, lim[k]);
+}
+let lastSession = "";
+function saveSession() {
+  const json = JSON.stringify({ preset: S.preset, patch: [...S.patch], setup: S.setup });
+  if (json !== lastSession) { lastSession = json; store.set(SESSION, JSON.parse(json)); }
+}
+
+/* ---------- actions ---------- */
+function toast(t) { const e = $("#toast"); e.textContent = t; e.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("show"), 2400); }
+function showTab(name) {
+  document.querySelectorAll(".tab").forEach(x => x.setAttribute("aria-selected", String(x.id === "tab-" + name)));
+  document.querySelectorAll(".view").forEach(v => v.hidden = v.id !== "view-" + name);
+  requestAnimationFrame(() => { drawViz(); drawRoll(); drawRing(); drawActivity(); });
+}
+function actions() {
+  $("#btnSave").onclick = () => { sendNow(CC_CMD, 2); toast(S.live ? `Preset ${S.preset + 1} saved in the synth` : "Offline: nothing saved"); };
+  $("#btnReload").onclick = () => { S.localEdit.preset = performance.now(); rawSend([0xC0, S.preset]); rawSend([0xB0, CC_CMD, 1]); S.patch.set(factoryPatch(S.preset)); refreshAll(); toast("Preset reloaded"); };
+  $("#btnFactory").onclick = () => {
+    if (!confirm(`Erase the saved tweaks of preset ${S.preset + 1} (${D.presets[S.preset].name}) and go back to factory?`)) return;
+    S.localEdit.preset = performance.now(); sendNow(CC_CMD, 3); S.patch.set(factoryPatch(S.preset)); refreshAll(); toast("Back to factory");
+  };
+  $("#btnExport").onclick = () => {
+    const p = D.presets[S.preset], data = { format: "jt4000-cinema-patch", version: 1, preset: p.name, fields: F, values: [...S.patch] };
+    const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" })), download: `cinema-${p.name.toLowerCase().replace(/\W+/g, "-")}.json` });
+    a.click(); URL.revokeObjectURL(a.href);
+  };
+  $("#btnImport").onclick = () => $("#fileIn").click();
+  $("#fileIn").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; e.target.value = "";
+    try {
+      const d = JSON.parse(await f.text());
+      if (d.format !== "jt4000-cinema-patch" || !Array.isArray(d.values) || d.values.length !== 34 || d.fields.join() !== F.join()) throw new Error("not a valid patch file for this firmware");
+      applyPatchBytes(d.values); toast(`Patch "${d.preset}" loaded into preset ${S.preset + 1}. Save it in the synth to keep it.`);
+    } catch (err) { toast("Import failed: " + err.message); }
+  };
+  $("#octDown").onclick = () => { S.oct = clamp(S.oct - 1, -2, 2); drawPiano(); markSynthKeys(); };
+  $("#octUp").onclick = () => { S.oct = clamp(S.oct + 1, -2, 2); drawPiano(); markSynthKeys(); };
+  $("#connectBtn").onclick = () => { leaveSim(); S.midi ? refreshPorts(true) : connect(); };
+  $("#portSel").onchange = () => selectPort();
+  $("#simBtn").onclick = async () => { if (sim.on) { leaveSim(); setBanner(OFFLINE); } else { $("#portSel").value = SIM; await useSim(); } };
+  $("#knobCut").oninput = sendKnobs; $("#knobRes").oninput = sendKnobs;
+  setInterval(drawLevel, 80);
+  document.querySelectorAll(".tab").forEach(t => t.onclick = () => showTab(t.id.slice(4)));
+  let rz = 0; window.addEventListener("resize", () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { drawViz(); drawActivity(); drawRing(); drawRoll(); }); });
+}
+function refreshAll() { F.forEach(f => refreshParam(f)); refreshSetup(); renderSeq(); renderHeader(); markPresetTile(); drawViz(); markSynthKeys(); renderInfo(); }
+
+/* ---------- start ---------- */
+buildControls(); buildFlow(); buildPresets(); buildSetup(); buildSeq(); buildPiano(); buildMatrix(); buildInventory(); actions(); buildPatchLib();
+S.patch.set(factoryPatch(0)); restoreSession();
+fillPorts([]); $("#portSel").value = SIM; setBanner(OFFLINE);
+refreshAll(); drawActivity(); drawCpu();
+setInterval(drawCpu, 1000);
+setInterval(saveSession, 1000);
+if (location.hash === "#auto") connect();
+window.__editor = { S, seq, sim, onMessage, loadPreset, setParam, setSetup, runAction, pushSeq, useSim };
+})();
+</script>
+</body>
+</html>

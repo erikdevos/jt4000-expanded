@@ -229,7 +229,67 @@ and AMP keep their sound functions on this page. The sequence and tempo are kept
 
 USB MIDI in: notes with velocity (lower velocity darkens the filter and lowers the level),
 program change 0 to 95 selects a preset, CC 1 opens the filter and adds vibrato, channel and
-poly aftertouch do the same. Notes played on the touch keys go out as USB MIDI.
+poly aftertouch do the same. Notes played on the touch keys go out as USB MIDI. CC 20 to 100 belong
+to the browser editor (see [Editor in the browser](#editor-in-the-browser)).
+
+## Editor in the browser
+
+`just editor` generates `tools/editor/data.js` from `main.c` (presets, effect fields, envelopes, scales), serves
+`tools/editor/` on `localhost:8765` and opens it in Chrome. Web MIDI needs Chrome or Edge; Safari and Firefox do
+not have it. Connect the synth by USB-C, click **Connect** and allow MIDI with SysEx.
+
+The header holds the preset (click it for a pop-up with all 96 presets in banks, or as a heat map of every preset
+against every field, with search and family filters), the load meter and the connection. Under it a strip always
+shows what the sound is: waveform, envelope, filter, the effects that are on, scale, chord, arp and the sequencer.
+Four tabs: **Patch** (every field as a control, the envelope, the signal path with the active effects lit),
+**Play** (scale, chord, arpeggiator), **Sequencer** and **Inventory** (what the firmware contains and which
+commits changed it). A playable keyboard sits at the bottom. Without a synth it works offline and nothing is sent.
+
+The **Simulator** button runs the firmware itself in the page, so you can hear the presets and the sequencer without
+the synth. It is the same source as the synth, built for WebAssembly (`make APP=cinema wasm`, with `sdk/host/host.c`
+in place of the drivers) and run in an AudioWorklet by `tools/editor/sim-worklet.js`. The editor talks to it with the
+same control changes and dumps as to the real synth, so every control, the step editor and the keyboard work on it.
+The synth's display shows in the bottom corner, with two sliders for the cutoff and resonance knobs. Not the real
+thing: the analog filter is the digital stand-in from `host.c`, so judge cutoff and resonance on the synth; there is no
+CPU meter; and tweaks saved with "Save to synth" are gone after a reload. `just editor` builds it when `emcc` is
+installed (`brew install emscripten`); without it the editor works as before, minus the simulator. `just check-wasm`
+plays four presets through the browser build and the host build and compares the samples (they differ by 2 at most,
+on a scale of 32768).
+
+The Patch tab has a **library**: name the patch you are working on and keep it in this browser, load it back into any
+preset slot (of the synth or the simulator), delete it, or export and import the whole library as a file for a
+backup. It lives in the browser's local storage, so it is per browser and per address. The editor also remembers the
+preset, patch and play settings you were on, so a reload brings them back, and the simulator is given them when you
+switch it on. A patch loaded into the synth is only a tweak until you press **Save to synth**.
+
+The sequencer is a step editor in the style of the TD-3 editor: a piano roll of 16 steps over three octaves (C3 to
+C6). Click to place a note, click a note to delete it, drag to change its pitch; shift, transpose, reverse, invert,
+copy and paste, undo, scale lock and fit, new and mutate. The pattern lives in the browser (and a library in local
+storage, plus JSON export and import) until you send it: **To synth** plays it at once, **Save to synth** also
+keeps it after power-off, **Live** sends every edit as you make it. The synth plays a pitch or a rest per step, so
+there is no accent, slide or note length.
+
+The page and the firmware talk through control changes on any channel, and the synth answers with one SysEx dump
+whenever its state changes, from the page or from its own buttons, 80 ms after the last change.
+
+| Message | Does |
+|---|---|
+| CC 20 to 53 | The 34 bytes of the patch in struct order: `CORE_FIELDS`, then `FX_FIELDS` |
+| CC 54 to 59 | Scale, root, chord, arp, arp rate, arp octaves |
+| CC 60 | Tempo minus 60 |
+| CC 61 | Sequencer: 64 or more runs, below 64 stops |
+| CC 70 to 85 | Steps 1 to 16: 0 is a rest, else the pitch plus 13 |
+| CC 100 | 1 send a dump, 2 save the tweaks of this preset, 3 forget them, 4 save the playing settings and the sequence |
+| Program change | Preset 0 to 95 |
+| Dump `F0 7D 02` | Preset, 34 patch bytes, six playing settings, tempo minus 60, 16 steps, sequencer state, `F7` (63 bytes) |
+| Load report `F0 7D 03` | Load, voices, shed, `F7` (7 bytes), four times a second whether or not anything changed. Load is the longest block of the last 250 ms in % of the time a block has, 0 to 127; over 100 means a block ran late. Voices is 0 to 8. Shed is 1 while the synth cuts releases short because the load is high. |
+
+Values above a field's range are clamped. The field order and the 34 bytes are checked at build time
+(`_Static_assert` in `main.c`) and by `tools/cinema_data.py`, so a new field must be added to the firmware, the
+generator and this table together. `just check-remote` sends these messages to the host build and checks what comes
+back. The notes sent from the page do not go through the arpeggiator, which only plays the touch keys.
+
+Checked in the host build and the ARM simulator, and the dump, program change and CC control were checked over USB on the synth. The step editor is checked in the browser and its control changes in the host build; it has not yet been tried on the synth with the page.
 
 ## Limits
 

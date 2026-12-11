@@ -54,6 +54,24 @@ clean:
 host app *args:
     {{ panel }} {{ app }} {{ args }}
 
+# Browser editor for cinema: patch editor, step editor, remote control over USB (Chrome or Edge) and a simulator of the synth (needs emcc)
+[group('preview')]
+editor port="8765":
+    {{ uv }} run tools/cinema_data.py
+    @if command -v emcc >/dev/null; then make -C sdk APP=cinema wasm && cp sdk/build/wasm/cinema.wasm tools/editor/cinema.wasm; else echo "emcc not found: the simulator in the editor is off (brew install emscripten)"; fi
+    (open -a "Google Chrome" http://localhost:{{ port }} || open http://localhost:{{ port }}) >/dev/null 2>&1 &
+    python3 -m http.server {{ port }} --bind 127.0.0.1 --directory tools/editor
+
+# Check that the editor's browser simulator sounds like the host build (needs emcc and node)
+[group('qa')]
+check-wasm:
+    {{ uv }} run --with numpy tools/check_cinema_wasm.py
+
+# Check cinema's editor protocol in the host build
+[group('qa')]
+check-remote:
+    {{ uv }} run --with numpy tools/check_cinema_remote.py
+
 # Screenshot an app
 [group('preview')]
 shot app ms="3000" *args:
