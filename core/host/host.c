@@ -1,4 +1,4 @@
-/* The SDK's hardware layer, for a computer instead of the synth.
+/* The core's hardware layer, for a computer instead of the synth.
  *
  * `make host APP=name` compiles a firmware's own source, unchanged, into a shared library
  * with this file in place of the drivers. tools/panel.py loads it, draws the synth, and
@@ -13,7 +13,7 @@
 #include <string.h>
 
 #ifdef __EMSCRIPTEN__
-/* The same firmware in a browser tab (`make wasm`, tools/editor/sim-worklet.js). There are no
+/* The same firmware in a browser tab (`make wasm`, editor/sim-worklet.js). There are no
  * threads there, so the firmware's main() is a coroutine: jt_delay_ms parks it with Asyncify
  * (`jt_wasm_yield`, provided by the page) and jt_host_audio runs it (`jt_wasm_run_firmware`)
  * until it parks again. Only one of the two runs at a time, so the locks are not needed. */

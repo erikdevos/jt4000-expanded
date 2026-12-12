@@ -4,8 +4,8 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 S="$1"
-make -C sdk APP=bringup DEFS=-DSTAGE=$S >/dev/null 2>&1 || { echo "build failed"; exit 2; }
-uv run tools/flash.py flash "sdk/build/bringup_STAGE$S/bringup.cry.bin" 2>&1 | tr '\r' '\n' | grep -E 'wrote|started|refusing|Error|not found|expected' 
+make APP=bringup DEFS=-DSTAGE=$S >/dev/null 2>&1 || { echo "build failed"; exit 2; }
+uv run tools/flash.py flash "build/bringup_STAGE$S/bringup.cry.bin" 2>&1 | tr '\r' '\n' | grep -E 'wrote|started|refusing|Error|not found|expected' 
 uv run python - <<PY
 import time
 from serial.tools import list_ports

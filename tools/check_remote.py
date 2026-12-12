@@ -1,6 +1,6 @@
-"""Check the cinema firmware's editor protocol (CC control and SysEx dump) in the host build.
+"""Check the JT-4000 Expanded firmware's editor protocol (CC control and SysEx dump) in the host build.
 
-    uv run --with numpy tools/check_cinema_remote.py
+    uv run --with numpy tools/check_remote.py
 
 Sends the control changes the browser editor sends, reads the dump the firmware answers with
 and compares. Runs in real time for about five seconds.
@@ -21,7 +21,7 @@ DUMP_LEN = 69
 
 
 def main() -> None:
-    dll = panel.boot(panel.build("cinema"))
+    dll = panel.boot(panel.build("expanded"))
     dll.jt_host_midi_out.argtypes = [ctypes.c_void_p, ctypes.c_int]
     dll.jt_host_midi_out.restype = ctypes.c_int
     buf = (ctypes.c_uint8 * 4096)()

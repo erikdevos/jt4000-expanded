@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>JT-4000 Cinema editor</title>
+<title>JT-4000 Expanded Editor</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b0d10'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23f79a2c' stroke-width='3'/%3E%3Cpath d='M16 16V9' stroke='%23e8eaed' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
 :root {
@@ -32,6 +32,8 @@ button { cursor: pointer; }
 header { display: flex; align-items: center; gap: 12px; padding: 0 12px 0 14px; background: #0b0d10; border-bottom: 1px solid var(--line); }
 .brand { font-weight: 700; letter-spacing: .1em; white-space: nowrap; font-size: 14px; }
 .brand b { color: var(--amber); font-weight: 700; margin-left: 7px; }
+.brand .ed { font-size: 9px; font-weight: 600; letter-spacing: .22em; color: var(--muted); margin-left: 9px; }
+@media (max-width: 1250px) { .brand .ed { display: none; } }
 .pager { display: flex; align-items: center; gap: 4px; }
 .pager .arrow { width: 24px; height: 26px; background: transparent; border: 1px solid var(--line2); border-radius: 4px; font-size: 16px; line-height: 1; color: var(--muted); padding: 0; }
 .now { display: flex; align-items: center; gap: 10px; padding: 0 12px; height: 26px; background: #05070a; border: 1px solid var(--line2); border-radius: 3px; font-family: var(--mono); min-width: 270px; text-align: left; }
@@ -299,7 +301,7 @@ ul.plain li .c { font-family: var(--mono); font-size: 11px; color: var(--cyan); 
 <body>
 <div class="app">
   <header>
-    <div class="brand">JT-4000<b>CINEMA</b></div>
+    <div class="brand" title="JT-4000 Expanded Editor">JT-4000<b>EXPANDED</b><span class="ed">EDITOR</span></div>
     <div class="pager">
       <button class="arrow" id="prevPreset" aria-label="Previous preset">&#8249;</button>
       <button class="now" id="openPresets" aria-haspopup="dialog" aria-label="Choose a preset"><span class="num" id="nowNum">001</span><span class="nm" id="nowName">-</span><span class="fam" id="nowFam"></span><span class="chip" id="modChip" hidden></span><span class="more">Presets &#9662;</span></button>
@@ -512,8 +514,8 @@ ul.plain li .c { font-family: var(--mono); font-size: 11px; color: var(--cyan); 
 <script>
 "use strict";
 (() => {
-const D = window.CINEMA;
-if (!D) { document.body.innerHTML = "<p style='padding:20px'>data.js is missing. Run <code>uv run tools/cinema_data.py</code> and reload the page.</p>"; return; }
+const D = window.EXPANDED;
+if (!D) { document.body.innerHTML = "<p style='padding:20px'>data.js is missing. Run <code>uv run tools/editor_data.py</code> and reload the page.</p>"; return; }
 const F = D.fields, IDX = Object.fromEntries(F.map((f, i) => [f, i]));
 const NF = F.length, NLOW = 34, CC_PATCH_HI = 62;     /* fields 0 to 33 sit at CC 20 to 53, the five envelope fields at CC 62 to 66 */
 const ccOf = i => i < NLOW ? CC_PATCH + i : CC_PATCH_HI + i - NLOW;
@@ -536,7 +538,8 @@ const FAMILY_NAMES = { PAD: "Pads", STR: "Strings", BRS: "Brass", KEY: "Keys", B
 const BANK_NAMES = ["Orchestra", "Keys, bass, leads", "Dream", "Cinematic", "Retro 80s", "User", "Supersaw and acid"];
 const famVar = f => `var(--f-${f.trim()})`;
 const store = {
-  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  /* The keys were jt4000.cinema.* before the rename: they are still read until the new one is written. */
+  get(k, d) { try { const v = localStorage.getItem(k) ?? localStorage.getItem(k.replace("jt4000.expanded.", "jt4000.cinema.")); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode: the pattern just does not persist */ } },
 };
 
@@ -638,7 +641,7 @@ function refreshPorts(auto) {
   const keep = fillPorts(names), sel = $("#portSel");
   if (sim.on) { sel.value = SIM; return; }
   const guess = names.find(n => /JT-?4000/i.test(n));
-  if (!names.length) { sel.value = SIM; setLive(false); setBanner("No MIDI ports found. Is the synth connected by USB-C and switched on with the cinema firmware? Or use the simulator."); return; }
+  if (!names.length) { sel.value = SIM; setLive(false); setBanner("No MIDI ports found. Is the synth connected by USB-C and switched on with the JT-4000 Expanded firmware? Or use the simulator."); return; }
   sel.value = names.includes(keep) ? keep : (guess || names[0]);
   if (auto === true || guess) selectPort();
 }
@@ -653,7 +656,7 @@ async function selectPort() {
   if (S.inp) S.inp.onmidimessage = e => onMessage(e.data);
   setLive(!!(S.out && S.inp));
   if (S.live) { setBanner(""); sendNow(CC_CMD, 1); toast("Connected to " + name); }
-  else setBanner("Port " + name + " has no input and output. Choose the JT-4000 SDK.");
+  else setBanner("Port " + name + " has no input and output. Choose the JT-4000 Expanded port.");
 }
 function setLive(on) {
   S.live = on;
@@ -668,15 +671,15 @@ function setLive(on) {
   renderSeq(); drawActivity();
 }
 
-/* ---------- simulator: the firmware itself, in an AudioWorklet (sim-worklet.js, cinema.wasm) ---------- */
+/* ---------- simulator: the firmware itself, in an AudioWorklet (sim-worklet.js, expanded.wasm) ---------- */
 async function startSim() {
   if (sim.node) { await sim.ctx.resume(); return true; }
   if (!window.AudioWorklet) { setBanner("This browser has no AudioWorklet. Use Chrome, Edge or Firefox."); return false; }
   try {
     sim.ctx = new AudioContext({ sampleRate: 32000, latencyHint: "interactive" });       /* made during the click, so the browser lets it play */
     setBanner("Loading the simulator...");
-    const res = await fetch("cinema.wasm");
-    if (!res.ok) throw new Error("cinema.wasm is missing. Start the editor with `just editor`, which builds it (needs Emscripten: brew install emscripten).");
+    const res = await fetch("expanded.wasm");
+    if (!res.ok) throw new Error("expanded.wasm is missing. Start the editor with `just editor`, which builds it (needs Emscripten: brew install emscripten).");
     const module = await WebAssembly.compile(await res.arrayBuffer());
     await sim.ctx.audioWorklet.addModule("sim-worklet.js");
     sim.node = new AudioWorkletNode(sim.ctx, "jt-sim", { numberOfInputs: 0, outputChannelCount: [1], processorOptions: { module } });
@@ -1130,7 +1133,7 @@ function drawRing() {
 const WHITES = [0, 1, 3, 5, 6, 8, 10, 12, 13, 15], BLACKS = [2, 4, 7, 9, 11, 14];
 const KEYMAP = { a: 0, s: 1, d: 3, f: 5, g: 6, h: 8, j: 10, k: 12, l: 13, ";": 15, e: 2, r: 4, y: 7, u: 9, i: 11, p: 14 };
 const PIANO_KEYS = { a: 0, w: 1, s: 2, e: 3, d: 4, f: 5, t: 6, g: 7, y: 8, h: 9, u: 10, j: 11, k: 12, o: 13, l: 14, p: 15, ";": 16 };
-S.kmode = store.get("jt4000.cinema.keymode", "piano") === "synth" ? "synth" : "piano";
+S.kmode = store.get("jt4000.expanded.keymode", "piano") === "synth" ? "synth" : "piano";
 const pianoBase = () => clamp(60 + 12 * S.oct, 12, 108);
 const keyId = key => S.kmode === "synth" ? KEYMAP[key] : (PIANO_KEYS[key] === undefined ? undefined : clamp(pianoBase() + PIANO_KEYS[key], 0, 127));
 const degree = d => { const sc = D.scales[S.setup.scale].steps, len = sc.length; return 48 + S.setup.root + 12 * Math.floor(d / len) + sc[((d % len) + len) % len]; };
@@ -1229,13 +1232,13 @@ function scaleNotes() {
 }
 function snap(p) { const n = scaleNotes(); return n.reduce((b, x) => Math.abs(x - p) < Math.abs(b - p) ? x : b, n[0]); }
 function loadSeqState() {
-  const saved = store.get("jt4000.cinema.pattern", null);
+  const saved = store.get("jt4000.expanded.pattern", null);
   if (saved && Array.isArray(saved.steps) && saved.steps.length === 16) { seq.pat.steps = Uint8Array.from(saved.steps.map(v => clamp(v | 0, 0, 37))); seq.pat.bpm = clamp(saved.bpm | 0 || 86, 60, 180); seq.stored = true; }
-  Object.assign(seq.q, store.get("jt4000.cinema.seqprefs", {}));
-  seq.lib = store.get("jt4000.cinema.library", []);
+  Object.assign(seq.q, store.get("jt4000.expanded.seqprefs", {}));
+  seq.lib = store.get("jt4000.expanded.library", []);
 }
-function savePat() { store.set("jt4000.cinema.pattern", { steps: [...seq.pat.steps], bpm: seq.pat.bpm }); }
-function savePrefs() { store.set("jt4000.cinema.seqprefs", seq.q); }
+function savePat() { store.set("jt4000.expanded.pattern", { steps: [...seq.pat.steps], bpm: seq.pat.bpm }); }
+function savePrefs() { store.set("jt4000.expanded.seqprefs", seq.q); }
 function pushUndo() { seq.undo.push({ steps: Uint8Array.from(seq.pat.steps), bpm: seq.pat.bpm }); if (seq.undo.length > 60) seq.undo.shift(); }
 function seqSame() {
   if (!S.synth.known) return false;
@@ -1421,13 +1424,13 @@ function buildSeq() {
     const name = $("#libName").value.trim() || `Pattern ${seq.lib.length + 1}`, at = seq.lib.findIndex(p => p.name === name);
     const item = { name, steps: [...seq.pat.steps], bpm: seq.pat.bpm };
     if (at >= 0) seq.lib[at] = item; else seq.lib.push(item);
-    store.set("jt4000.cinema.library", seq.lib); renderLib(); $("#libSel").value = at >= 0 ? at : seq.lib.length - 1; toast(`"${name}" saved in this browser`);
+    store.set("jt4000.expanded.library", seq.lib); renderLib(); $("#libSel").value = at >= 0 ? at : seq.lib.length - 1; toast(`"${name}" saved in this browser`);
   };
   $("#libLoad").onclick = () => { const p = seq.lib[+$("#libSel").value]; if (!p) return; pushUndo(); seq.pat.steps = Uint8Array.from(p.steps); seq.pat.bpm = p.bpm; $("#libName").value = p.name; changed(); };
-  $("#libDel").onclick = () => { const i = +$("#libSel").value, p = seq.lib[i]; if (!p || !confirm(`Delete pattern "${p.name}" from the library?`)) return; seq.lib.splice(i, 1); store.set("jt4000.cinema.library", seq.lib); renderLib(); };
+  $("#libDel").onclick = () => { const i = +$("#libSel").value, p = seq.lib[i]; if (!p || !confirm(`Delete pattern "${p.name}" from the library?`)) return; seq.lib.splice(i, 1); store.set("jt4000.expanded.library", seq.lib); renderLib(); };
   $("#seqExport").onclick = () => {
-    const name = $("#libName").value.trim() || "pattern", data = { format: "jt4000-cinema-pattern", version: 1, name, bpm: seq.pat.bpm, steps: [...seq.pat.steps] };
-    const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" })), download: `cinema-${name.toLowerCase().replace(/\W+/g, "-")}.json` });
+    const name = $("#libName").value.trim() || "pattern", data = { format: "jt4000-expanded-pattern", version: 1, name, bpm: seq.pat.bpm, steps: [...seq.pat.steps] };
+    const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" })), download: `expanded-${name.toLowerCase().replace(/\W+/g, "-")}.json` });
     a.click(); URL.revokeObjectURL(a.href);
   };
   $("#seqImport").onclick = () => $("#seqFile").click();
@@ -1435,7 +1438,7 @@ function buildSeq() {
     const f = e.target.files[0]; if (!f) return; e.target.value = "";
     try {
       const d = JSON.parse(await f.text());
-      if (d.format !== "jt4000-cinema-pattern" || !Array.isArray(d.steps) || d.steps.length !== 16) throw new Error("not a valid pattern file");
+      if (!["jt4000-expanded-pattern", "jt4000-cinema-pattern"].includes(d.format) || !Array.isArray(d.steps) || d.steps.length !== 16) throw new Error("not a valid pattern file");
       pushUndo(); seq.pat.steps = Uint8Array.from(d.steps.map(v => clamp(v | 0, 0, 37))); seq.pat.bpm = clamp(d.bpm | 0 || 86, 60, 180); $("#libName").value = d.name || ""; changed(); toast("Pattern loaded");
     } catch (err) { toast("Import failed: " + err.message); }
   };
@@ -1497,15 +1500,15 @@ function buildInventory() {
     list([["Above 85%", "dying voices release four times faster until the load is below 60%"], ["Above 92%", "emergency brake: one voice is dropped per block so the main loop does not starve"], ["RAM", "the audio code runs from RAM, without wait states"]]),
     el("div", { class: "note", text: "Heavy effects on top of held voices cost extra. The load meter in the header shows the worst block of the last moment." })));
   const hist = el("div", { class: "tl" });
-  const newest = D.history.filter(h => /cinema|editor/i.test(h.subject)).slice(0, 14);
+  const newest = D.history.filter(h => /cinema|expanded|editor/i.test(h.subject)).slice(0, 14);
   D.uncommitted.length && hist.append(el("span", { class: "dt", text: "now" }), el("span", {}, `Not committed yet: ${D.uncommitted.join(", ")}`));
-  newest.forEach(h => hist.append(el("span", { class: "dt", text: h.date.slice(5) }), el("span", { text: h.subject.replace(/^cinema: /, "") })));
+  newest.forEach(h => hist.append(el("span", { class: "dt", text: h.date.slice(5) }), el("span", { text: h.subject.replace(/^(cinema|expanded): /, "") })));
   inv.append(card("Recent changes (from git)", "wide", hist));
   inv.append(card("Note", "", el("div", { class: "note", style: "margin-top:0", text: "The presets were written without being heard on the synth. Judge by ear and adjust in the editor." })));
 }
 
 /* ---------- patch library and session (this browser only) ---------- */
-const PLIB = "jt4000.cinema.patches", SESSION = "jt4000.cinema.session";
+const PLIB = "jt4000.expanded.patches", SESSION = "jt4000.expanded.session";
 let patchLib = store.get(PLIB, []);
 const validPatch = v => Array.isArray(v) && v.length >= NLOW && v.length <= NF && v.every(n => Number.isFinite(n));
 patchLib = patchLib.filter(p => p && typeof p.name === "string" && validPatch(p.values));
@@ -1536,8 +1539,8 @@ function buildPatchLib() {
     patchLib.splice(i, 1); store.set(PLIB, patchLib); renderPatchLib();
   };
   $("#plExport").onclick = () => {
-    const data = { format: "jt4000-cinema-library", version: 1, fields: F, patches: patchLib };
-    const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" })), download: "cinema-patch-library.json" });
+    const data = { format: "jt4000-expanded-library", version: 1, fields: F, patches: patchLib };
+    const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" })), download: "expanded-patch-library.json" });
     a.click(); URL.revokeObjectURL(a.href);
   };
   $("#plImport").onclick = () => $("#plFile").click();
@@ -1545,7 +1548,7 @@ function buildPatchLib() {
     const f = e.target.files[0]; if (!f) return; e.target.value = "";
     try {
       const d = JSON.parse(await f.text());
-      if (d.format !== "jt4000-cinema-library" || !Array.isArray(d.patches) || !Array.isArray(d.fields) || d.fields.join() !== F.join()) throw new Error("not a library file for this firmware");
+      if (!["jt4000-expanded-library", "jt4000-cinema-library"].includes(d.format) || !Array.isArray(d.patches) || !Array.isArray(d.fields) || d.fields.join() !== F.join()) throw new Error("not a library file for this firmware");
       let n = 0;
       for (const p of d.patches) {
         if (!p || typeof p.name !== "string" || !validPatch(p.values)) continue;
@@ -1587,8 +1590,8 @@ function actions() {
     S.localEdit.preset = performance.now(); sendNow(CC_CMD, 3); S.patch.set(factoryPatch(S.preset)); refreshAll(); toast("Back to factory");
   };
   $("#btnExport").onclick = () => {
-    const p = D.presets[S.preset], data = { format: "jt4000-cinema-patch", version: 1, preset: p.name, fields: F, values: [...S.patch] };
-    const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" })), download: `cinema-${p.name.toLowerCase().replace(/\W+/g, "-")}.json` });
+    const p = D.presets[S.preset], data = { format: "jt4000-expanded-patch", version: 1, preset: p.name, fields: F, values: [...S.patch] };
+    const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" })), download: `expanded-${p.name.toLowerCase().replace(/\W+/g, "-")}.json` });
     a.click(); URL.revokeObjectURL(a.href);
   };
   $("#btnImport").onclick = () => $("#fileIn").click();
@@ -1596,13 +1599,13 @@ function actions() {
     const f = e.target.files[0]; if (!f) return; e.target.value = "";
     try {
       const d = JSON.parse(await f.text());
-      if (d.format !== "jt4000-cinema-patch" || !Array.isArray(d.values) || !validPatch(d.values) || !Array.isArray(d.fields) || d.fields.join() !== F.slice(0, d.values.length).join()) throw new Error("not a valid patch file for this firmware");
+      if (!["jt4000-expanded-patch", "jt4000-cinema-patch"].includes(d.format) || !Array.isArray(d.values) || !validPatch(d.values) || !Array.isArray(d.fields) || d.fields.join() !== F.slice(0, d.values.length).join()) throw new Error("not a valid patch file for this firmware");
       applyPatchBytes(d.values); toast(`Patch "${d.preset}" loaded into preset ${S.preset + 1}. Save it in the synth to keep it.`);
     } catch (err) { toast("Import failed: " + err.message); }
   };
   $("#octDown").onclick = () => { S.oct = clamp(S.oct - 1, -2, 2); drawPiano(); markSynthKeys(); };
   $("#octUp").onclick = () => { S.oct = clamp(S.oct + 1, -2, 2); drawPiano(); markSynthKeys(); };
-  $("#kmode").querySelectorAll("button").forEach(b => b.onclick = () => { S.kmode = b.dataset.m; store.set("jt4000.cinema.keymode", S.kmode); buildPiano(); });
+  $("#kmode").querySelectorAll("button").forEach(b => b.onclick = () => { S.kmode = b.dataset.m; store.set("jt4000.expanded.keymode", S.kmode); buildPiano(); });
   $("#connectBtn").onclick = () => { leaveSim(); S.midi ? refreshPorts(true) : connect(); };
   $("#portSel").onchange = () => selectPort();
   $("#simBtn").onclick = async () => { if (sim.on) { leaveSim(); setBanner(OFFLINE); } else { $("#portSel").value = SIM; await useSim(); } };

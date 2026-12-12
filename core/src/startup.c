@@ -38,7 +38,7 @@ __attribute__((naked)) void Reset_Handler(void) {
 #else
 __attribute__((used)) static void jt_start(void) {
     SCB_VTOR = 0x08008000;
-    SCB_CPACR |= 0xFu << 20;                        /* FPU on: the SDK is built hard-float */
+    SCB_CPACR |= 0xFu << 20;                        /* FPU on: the core is built hard-float */
     SYST_CSR = 0;
     SCB_ICSR = (1u << 25) | (1u << 27);             /* drop a pending SysTick / PendSV */
     for (int i = 0; i < 4; i++) { NVIC_ICER(i) = 0xFFFFFFFF; NVIC_ICPR(i) = 0xFFFFFFFF; }

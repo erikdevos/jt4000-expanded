@@ -1,4 +1,4 @@
-/* JT-4000 SDK: sound building blocks. All single-precision float (the chip has an FPU),
+/* JT-4000 Expanded core: sound building blocks. All single-precision float (the chip has an FPU),
  * no C library needed. Signals are -1..1. Each block is a small struct you own plus a
  * "next" function that produces one sample, so they combine freely.
  *

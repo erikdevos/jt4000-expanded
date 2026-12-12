@@ -5,8 +5,8 @@ speed with sound. Click and drag the controls, take screenshots, record video. I
 playing, demos and pictures; tools/emu.py runs the real ARM binary and is the one to trust
 about timing and hardware. The analog filter here is a digital stand-in.
 
-    uv run --with pygame-ce --with sounddevice --with numpy tools/panel.py speak
-    uv run --with pygame-ce --with numpy tools/panel.py groove --ms 8000 --video groove.mp4
+    uv run --with pygame-ce --with sounddevice --with numpy tools/panel.py expanded
+    uv run --with pygame-ce --with numpy tools/panel.py expanded --ms 8000 --video expanded.mp4
     uv run --with pygame-ce --with numpy tools/panel.py drone --ms 3000 --script "1500 tap=lfo; 2500 shot"
 
 Mouse: click a button or key, drag a knob up and down or scroll over it. Click SELECT to
@@ -78,12 +78,15 @@ def half(*v: float):
 def build(app: str) -> Path:
     """Compile the firmware for this computer; returns the library."""
     ext = "dylib" if sys.platform == "darwin" else "so"
-    lib = ROOT / "sdk/build/host" / f"{app}.{ext}"
-    if not (ROOT / "sdk/examples" / app / "main.c").is_file():
-        names = sorted(p.name for p in (ROOT / "sdk/examples").iterdir() if p.is_dir())
+    lib = ROOT / "build/host" / f"{app}.{ext}"
+    here = ROOT / "firmware" if app == "expanded" else ROOT / "core/examples" / app
+    if not (here / "main.c").is_file():
+        names = ["expanded"] + sorted(
+            p.name for p in (ROOT / "core/examples").iterdir() if p.is_dir()
+        )
         sys.exit(f"error: no firmware called '{app}'. There are: {', '.join(names)}")
     r = subprocess.run(
-        ["make", "-C", str(ROOT / "sdk"), "host", f"APP={app}"],
+        ["make", "-C", str(ROOT), "host", f"APP={app}"],
         check=False,
         capture_output=True,
         text=True,
@@ -839,7 +842,9 @@ def play(synth: Synth, a: argparse.Namespace) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("app", help="a firmware in sdk/examples, e.g. speak")
+    p.add_argument(
+        "app", help="expanded (the firmware) or one of core/examples, e.g. hello"
+    )
     p.add_argument(
         "--ms", type=int, help="no window: run this long, then save a picture and stop"
     )

@@ -14,8 +14,8 @@ The bootloader's CBC state is set once at start-up, so the image must be written
 in order, from 0x08008000, in multiples of 8 bytes.
 
     uv run tools/flash.py info
-    uv run tools/flash.py flash firmware/JT-4000_INTFLASH_CRY_V115.bin
-    uv run tools/flash.py flash firmware/custom/some-plain.bin       # plain images are packed first
+    uv run tools/flash.py flash stock/JT-4000_INTFLASH_CRY_V115.bin
+    uv run tools/flash.py flash stock/custom/some-plain.bin       # plain images are packed first
 """
 
 from __future__ import annotations

@@ -7,10 +7,10 @@ The token handshake uses a secret that ships inside SynthTribe (proof = SHA-256 
 secret + proofSalt; the answer is SHA-256 of secret + salt). It is included below, so
 SynthTribe does not have to be installed.
 
-    uv run tools/fwfetch.py              # latest version -> firmware/
+    uv run tools/fwfetch.py              # latest version -> stock/
     uv run tools/fwfetch.py --all        # every released version
     uv run tools/fwfetch.py --list
-    uv run tools/fwfetch.py --all --decrypt   # also write firmware/decrypted/ (for Ghidra)
+    uv run tools/fwfetch.py --all --decrypt   # also write stock/decrypted/ (for Ghidra)
     uv run tools/fwfetch.py --m               # the JT-4000M's firmware instead
 """
 
@@ -138,7 +138,7 @@ def main() -> None:
     p.add_argument(
         "--m", action="store_true", help="the JT-4000M's firmware (JT-4000M_*.bin)"
     )
-    p.add_argument("--out", type=Path, default=ROOT / "firmware")
+    p.add_argument("--out", type=Path, default=ROOT / "stock")
     a = p.parse_args()
 
     try:

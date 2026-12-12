@@ -7,8 +7,8 @@ Recovered from MusicTribeOpenSource/PRO800-Firmware-Packer (linux/PRO800_update_
                                 [0x20:0x24] = length, [0x24:0x28] = CRC-32/MPEG-2
 
     uv run tools/fwcrypt.py selftest
-    uv run tools/fwcrypt.py try firmware/JT-4000_INTFLASH_CRY_V115.bin --key <32 hex>
-    uv run tools/fwcrypt.py scan firmware/*.bin        # try guessable keys
+    uv run tools/fwcrypt.py try stock/JT-4000_INTFLASH_CRY_V115.bin --key <32 hex>
+    uv run tools/fwcrypt.py scan stock/*.bin        # try guessable keys
 """
 
 from __future__ import annotations

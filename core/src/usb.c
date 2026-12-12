@@ -2,7 +2,7 @@
  *
  * The interface layout is the one the stock firmware presents (the standard USB-MIDI 1.0
  * example: 101-byte configuration, bulk endpoints 0x01 and 0x81, 64-byte packets) with
- * the synth's own USB IDs, 1397:127D. The strings say "SDK" so the two can be told apart.
+ * the synth's own USB IDs, 1397:127D. The strings say "Expanded" so the two can be told apart.
  *
  * Clock: the 48 MHz internal oscillator, trimmed against the host's start-of-frame.
  * Everything runs from the USB interrupt; the application only reads and writes queues. */
@@ -55,7 +55,7 @@ static const uint8_t config_desc[101] = {
     9, 5, 0x81, 2, 64, 0, 0, 0, 0,                  /* bulk IN */
     5, 0x25, 1, 1, 3,
 };
-static const char *const strings[] = {"JT-4000 SDK (unofficial)", "JT-4000 SDK"};
+static const char *const strings[] = {"JT-4000 Expanded (unofficial)", "JT-4000 Expanded"};
 
 static const uint8_t *tx_ptr;       /* control IN data still to send */
 static uint16_t tx_left;

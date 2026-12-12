@@ -2,16 +2,15 @@
 .venv/
 .ruff_cache/
 __pycache__/
-sdk/build/
+build/
 *.wav
 ghidra/project/
 
 # Behringer's firmware is not redistributed: fetch it with `uv run tools/fwfetch.py`
-firmware/*.bin
-firmware/decrypted/
-firmware/custom/
-firmware/listing.json
-sdk/examples/*/user_riffs.h
+stock/*.bin
+stock/decrypted/
+stock/custom/
+stock/listing.json
 ghidra/out/
 
 # Third-party manuals: links in docs/manuals/README.md

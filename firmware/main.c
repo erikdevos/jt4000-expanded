@@ -1,4 +1,4 @@
-/* Cinema: an eight-voice polyphonic performance synth with filmic presets, played like a piano.
+/* JT-4000 Expanded: an eight-voice polyphonic performance synth with filmic presets, played like a piano.
  *
  * Every function has two layers. A tap switches or cycles; holding the button and turning
  * SELECT sets how much. The display shows the value while you turn.
@@ -46,6 +46,8 @@
 #define USER_FIRST 80
 #define USER_LAST 95
 #define BANK 16
+/* The record tags (CN, CS) are from the firmware's first name, Cinema. They stay as they are, so that
+ * everything saved on a synth is still read after the rename. */
 #define SAVE_TAG JT_TAG('C', 'N', '0', '7')
 #define SAVE_TAG_V6 JT_TAG('C', 'N', '0', '6')     /* the layout before the voice limit: 39 bytes, still read */
 #define V6_BYTES 39
@@ -405,7 +407,7 @@ static jt_grains_t grains;
 static float lim_env, lim_th = 1.0f, lim_makeup = 1.0f;
 
 /* A delay ring read with linear interpolation: the effects call it up to four times a sample,
- * so it is written out here without the SDK tape's range checks. The result is in 16-bit units. */
+ * so it is written out here without the core's tape range checks. The result is in 16-bit units. */
 static inline float ring_read(const int16_t *buf, uint32_t w, uint32_t mask, float delay) {
     uint32_t whole = (uint32_t)delay;
     float frac = delay - (float)whole;
@@ -850,8 +852,8 @@ static void arp_start(void) {
     arp_open = 1;
 }
 
-/* A pulse wave whose width can move: the SDK's square is always half and half. The same
- * polyBLEP rounding of the two steps as the SDK uses, and the average taken out again. */
+/* A pulse wave whose width can move: the core's square is always half and half. The same
+ * polyBLEP rounding of the two steps as the core uses, and the average taken out again. */
 static inline __attribute__((always_inline)) float blep_edge(float t, float dt) {
     if (t < dt) { t /= dt; return t + t - t * t - 1.0f; }
     if (t > 1.0f - dt) { t = (t - 1.0f) / dt; return t * t + t + t + 1.0f; }
@@ -861,7 +863,7 @@ static inline __attribute__((always_inline)) float blep_edge(float t, float dt) 
 /* ---- the voices, a block at a time ----
  * The voice loop is the expensive part of this synth: eight voices, each with three oscillators,
  * a filter and an envelope, 32,000 times a second. It used to run sample by sample through the
- * SDK's functions, so every phase and filter state was loaded from memory and stored back for
+ * the core's functions, so every phase and filter state was loaded from memory and stored back for
  * every sample. Now a voice runs a whole block with its state in registers and the maths written
  * out inline, with one copy of the loop for each waveform. The sound is the same. */
 /* Code that runs from RAM. The flash is on 8 wait states at 170 MHz and its cache holds 256
@@ -902,7 +904,7 @@ static inline __attribute__((always_inline)) float table_at(const int16_t *t, fl
 }
 
 /* The shapes after the first three. Each is about as loud as a saw and has no DC offset. The ones that are a
- * sum of sines or a fold come from tables (tools/gen_cinema_waves.py), which cost a lot less than working them
+ * sum of sines or a fold come from tables (tools/gen_waves.py), which cost a lot less than working them
  * out: with eight voices the formulas took the load from 63% to 90%. The pulse is band-limited, the smooth ones
  * are not and the filter takes care of the rest. They are a call away from the voice loop on purpose: inlined
  * they made mix_voice, which lives in RAM, 2.5 KB bigger and took half of what the stack has. */
@@ -1055,7 +1057,7 @@ static RAMFN void mix_voice(voice_t *v, float *restrict mix, int n, const vmix_t
     voice_block(v, mix, n, P, peak, P->wave, P->pulse, P->super);
 }
 
-/* The SDK's reverb (jt_reverb_next in dsp.c), the same arithmetic, so that it can run from RAM. */
+/* The core's reverb (jt_reverb_next in dsp.c), the same arithmetic, so that it can run from RAM. */
 static int16_t rv_ap1[89], rv_ap2[131], rv_l0[443], rv_l1[577], rv_l2[691], rv_l3[809];
 static int16_t *rv_line[4] = {rv_l0, rv_l1, rv_l2, rv_l3};     /* not const: these stay in RAM */
 static uint16_t rv_len[4] = {443, 577, 691, 809};
@@ -1122,7 +1124,7 @@ static RAMFN float reverb_fast(jt_reverb_t *r, float x) {
 /* How long a block takes, in CPU cycles: the Cortex-M4's cycle counter (DWT). The simulator and
  * the host build have none and read zero. A block must finish in 5312 * 64 cycles. */
 static volatile uint32_t load_last, load_peak;
-#if CINEMA_DIAG
+#if EXPANDED_DIAG
 #ifndef JT_HOST
 extern char _ebss;
 static uint32_t stack_free(void) {
@@ -1135,11 +1137,11 @@ static uint32_t stack_free(void) { return 0; }
 #endif
 #endif
 static volatile uint32_t sec_max[4];      /* worst time in events, control, voices, effects: cycles */
-/* With CINEMA_DIAG on, the synth reports how busy it is over USB MIDI every half second, as a
+/* With EXPANDED_DIAG on, the synth reports how busy it is over USB MIDI every half second, as a
  * SysEx: F0 7D 01, the worst block and the last block in hundreds of cycles (two 7-bit bytes
  * each), the number of sounding voices, whether the load shedding is on, the preset, and the
  * flash controller's ACR register (five 7-bit bytes), then F7. */
-#define CINEMA_DIAG 0
+#define EXPANDED_DIAG 0
 static uint8_t shed;
 #ifdef JT_HOST
 static inline uint32_t cycle_count(void) { return 0; }
@@ -2359,7 +2361,7 @@ static void select_press_step(void) {
     setup_dirty = 1;
 }
 
-/* ---- remote control from the editor in the browser (tools/editor, `just editor`) ----
+/* ---- remote control from the editor in the browser (editor/, `just editor`) ----
  *
  * The editor talks plain USB MIDI. It sets values with control changes and the synth answers
  * with one SysEx dump whenever its state changes, from the editor or from the buttons, so the
@@ -2493,11 +2495,11 @@ int main(void) {
     int32_t encoder_last, encoder_remainder = 0;
     uint8_t event[4], last_leds = 0xFF;
     uint32_t frame = 0, select_down_at = 0, settings_down_at = 0, arp_down_at = 0;
-#if CINEMA_DIAG
+#if EXPANDED_DIAG
     uint32_t last_diag = 0;
 #endif
 
-#if CINEMA_DIAG && !defined(JT_HOST)
+#if EXPANDED_DIAG && !defined(JT_HOST)
     {   /* paint the unused stack so that the report can say how much of it was ever touched */
         volatile uint32_t *q = (volatile uint32_t *)&_ebss;
         volatile uint32_t *top = (volatile uint32_t *)((uintptr_t)__builtin_frame_address(0) - 256u);
@@ -2511,7 +2513,7 @@ int main(void) {
     *(volatile uint32_t *)0xE000EDFCu |= 1u << 24;      /* DEMCR.TRCENA */
     *(volatile uint32_t *)0xE0001004u = 0;               /* DWT_CYCCNT */
     *(volatile uint32_t *)0xE0001000u |= 1u;             /* DWT_CTRL.CYCCNTENA */
-    /* Flash prefetch on, which the SDK leaves off: about 5 % less time in the audio interrupt
+    /* Flash prefetch on, which the core leaves off: about 5 % less time in the audio interrupt
      * (measured on the synth). The instruction and data caches are on already. */
     *(volatile uint32_t *)0x40022000u |= 1u << 8;
 #endif
@@ -2562,7 +2564,7 @@ int main(void) {
         uint32_t now = now_ms();
 
         load_report(now);
-#if CINEMA_DIAG
+#if EXPANDED_DIAG
         if (now - last_diag >= 500) {
             last_diag = now;
             uint32_t peak = load_peak / 100u, last = load_last / 100u;

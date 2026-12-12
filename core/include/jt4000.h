@@ -1,4 +1,4 @@
-/* JT-4000 Micro SDK: board support for custom firmware.
+/* JT-4000 Expanded core: board support for the firmware.
  * Hardware facts come from the reverse-engineered stock firmware 1.1.5 (JT-4000 Micro) and
  * 1.1.6 (JT-4000M Micro); see ../docs. One image runs on both synths. */
 #ifndef JT4000_H
@@ -133,7 +133,7 @@ void jt_filter(uint16_t cutoff, uint16_t resonance);   /* each 0..1000 */
 void jt_encoder_init(void);
 int32_t jt_encoder(void);                         /* running count, about 200 per turn */
 
-/* ---- USB MIDI: class-compliant device, shows up as "JT-4000 SDK" ---- */
+/* ---- USB MIDI: class-compliant device, shows up as "JT-4000 Expanded" ---- */
 #define JT_SDK_VERSION_MAJOR 0
 #define JT_SDK_VERSION_MINOR 1
 #define JT_SDK_VERSION_PATCH 0

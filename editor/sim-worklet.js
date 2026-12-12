@@ -1,6 +1,6 @@
-/* The cinema firmware itself, running in the browser.
+/* The JT-4000 Expanded firmware itself, running in the browser.
  *
- * cinema.wasm is the firmware's own source built by `make APP=cinema wasm` with sdk/host/host.c in
+ * expanded.wasm is the firmware's own source built by `make wasm` with core/host/host.c in
  * place of the drivers, the same layer tools/panel.py uses. This file runs it in an AudioWorklet:
  * MIDI goes in as the control changes the editor sends to the synth, sound comes out, and the
  * SysEx dumps and notes the firmware sends come back, so the editor talks to it as to a synth.

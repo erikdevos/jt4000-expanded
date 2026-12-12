@@ -8,8 +8,8 @@ A minimal model of the board, enough for firmware bring-up:
   - --board m: a JT-4000M, with the display's data/command line on PB0 and the MIDI
     socket (USART2 receive on PA15 through DMA1 channel 3)
 
-    uv run --with unicorn tools/emu.py sdk/build/hello/hello.bin
-    uv run --with unicorn tools/emu.py sdk/build/hello/hello.bin --ms 500 --osc --settings
+    uv run --with unicorn tools/emu.py build/hello/hello.bin
+    uv run --with unicorn tools/emu.py build/hello/hello.bin --ms 500 --osc --settings
 """
 
 from __future__ import annotations

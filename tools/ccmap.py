@@ -4,7 +4,7 @@ For each CC from the Quick Start Guide: send it at several values, dump the acti
 preset (SysEx 00 00) after each, and report which bytes changed. Only the edit
 buffer changes; a program change at the end reloads the stored preset.
 
-    uv run tools/ccmap.py [--channel 1] [--program 1] [-o docs/ccmap.json]
+    uv run tools/ccmap.py [--channel 1] [--program 1] [-o docs/research/ccmap.json]
 """
 
 from __future__ import annotations

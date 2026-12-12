@@ -1,8 +1,8 @@
 """Check that the browser simulator sounds like the host build.
 
-    uv run --with numpy tools/check_cinema_wasm.py
+    uv run --with numpy tools/check_wasm.py
 
-Builds `cinema` for WebAssembly (needs Emscripten) and for this computer, plays the same notes
+Builds `expanded` for WebAssembly (needs Emscripten) and for this computer, plays the same notes
 on a few presets through both, and compares the samples. The two run the same firmware source,
 so they agree to a couple of steps of a 16-bit sample; a bigger difference means the browser
 build has drifted from the host build. Needs `node` (version 18 or later) next to `emcc`.
@@ -40,7 +40,7 @@ fs.writeFileSync(process.argv[5], Buffer.from(all.buffer));
 
 def native(preset: int, out_file: str) -> None:
     """Play the script through the host build and write the samples; one process per preset, the library keeps its state."""
-    dll = panel.boot(panel.build("cinema"))
+    dll = panel.boot(panel.build("expanded"))
     out: list[np.ndarray] = []
 
     def run(n: int) -> None:
@@ -66,12 +66,12 @@ def main() -> None:
         native(int(sys.argv[2]), sys.argv[3])
         return
     subprocess.run(
-        ["make", "-C", str(ROOT / "sdk"), "APP=cinema", "wasm"],
+        ["make", "-C", str(ROOT), "APP=expanded", "wasm"],
         check=True,
         capture_output=True,
     )
-    wasm = ROOT / "sdk/build/wasm/cinema.wasm"
-    worklet = ROOT / "tools/editor/sim-worklet.js"
+    wasm = ROOT / "build/wasm/expanded.wasm"
+    worklet = ROOT / "editor/sim-worklet.js"
     with tempfile.TemporaryDirectory() as tmp:
         js = Path(tmp) / "render.js"
         js.write_text(JS)

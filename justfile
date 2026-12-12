@@ -1,9 +1,9 @@
-# JT-4000 custom firmware SDK. Apps are the folders in sdk/examples.
-# Needs: arm-none-eabi-gcc, uv; ffmpeg for videos; the `speak` command to change word banks.
+# JT-4000 Expanded: the firmware, its browser editor and the tools around them.
+# Needs: arm-none-eabi-gcc, uv; emcc (Emscripten) for the editor's simulator; ffmpeg for videos.
 
 uv := "uv"
 panel := "uv run --with pygame-ce --with sounddevice --with numpy tools/panel.py"
-stock_image := "firmware/JT-4000_INTFLASH_CRY_V115.bin"
+stock_image := "stock/JT-4000_INTFLASH_CRY_V115.bin"
 
 # List recipes
 default:
@@ -11,31 +11,27 @@ default:
 
 # === Firmware ===
 
-# List apps
+# Build the firmware (or one of core/examples)
 [group('firmware')]
-apps:
-    @ls sdk/examples
+build app="expanded":
+    make APP={{ app }}
 
-# Build an app
+# Build and flash the firmware to the synth
 [group('firmware')]
-build app="hello":
-    make -C sdk APP={{ app }}
+flash app="expanded":
+    make APP={{ app }} flash
 
-# Build and flash an app
-[group('firmware')]
-flash app:
-    make -C sdk APP={{ app }} flash
-
-# New app from hello
-[group('firmware')]
-new app:
-    make -C sdk APP={{ app }} new
-
-# Flash stock firmware
+# Flash the JT-4000 Micro's stock firmware
 [group('firmware')]
 stock:
     test -f {{ stock_image }} || {{ uv }} run tools/fwfetch.py
     {{ uv }} run tools/flash.py flash {{ stock_image }}
+
+# Flash the JT-4000M's stock firmware (downloads it first if needed)
+[group('firmware')]
+stock-m:
+    {{ uv }} run tools/fwfetch.py --m
+    {{ uv }} run tools/flash.py flash "$(ls -t stock/JT-4000M_*.bin | head -1)"
 
 # Download stock firmware
 [group('firmware')]
@@ -45,67 +41,55 @@ fetch *args:
 # Remove build output
 [group('firmware')]
 clean:
-    make -C sdk clean
+    make clean
 
-# === Preview ===
+# === Editor and preview ===
 
-# Run an app in the synth window
-[group('preview')]
-host app *args:
-    {{ panel }} {{ app }} {{ args }}
-
-# Browser editor for cinema: patch editor, step editor, remote control over USB (Chrome or Edge) and a simulator of the synth (needs emcc)
+# Browser editor: patches, step sequencer, remote control over USB (Chrome or Edge) and a simulator of the synth (needs emcc)
 [group('preview')]
 editor port="8765":
-    {{ uv }} run tools/cinema_data.py
-    @if command -v emcc >/dev/null; then make -C sdk APP=cinema wasm && cp sdk/build/wasm/cinema.wasm tools/editor/cinema.wasm; else echo "emcc not found: the simulator in the editor is off (brew install emscripten)"; fi
+    {{ uv }} run tools/editor_data.py
+    @if command -v emcc >/dev/null; then make wasm && cp build/wasm/expanded.wasm editor/expanded.wasm; else echo "emcc not found: the simulator in the editor is off (brew install emscripten)"; fi
     (open -a "Google Chrome" http://localhost:{{ port }} || open http://localhost:{{ port }}) >/dev/null 2>&1 &
-    python3 -m http.server {{ port }} --bind 127.0.0.1 --directory tools/editor
+    python3 -m http.server {{ port }} --bind 127.0.0.1 --directory editor
 
-# Check that the editor's browser simulator sounds like the host build (needs emcc and node)
-[group('qa')]
-check-wasm:
-    {{ uv }} run --with numpy tools/check_cinema_wasm.py
-
-# Check cinema's editor protocol in the host build
-[group('qa')]
-check-remote:
-    {{ uv }} run --with numpy tools/check_cinema_remote.py
-
-# Screenshot an app
+# Run the firmware in a window that looks like the synth, with sound
 [group('preview')]
-shot app ms="3000" *args:
+host app="expanded" *args:
+    {{ panel }} {{ app }} {{ args }}
+
+# Screenshot of the firmware in the window
+[group('preview')]
+shot app="expanded" ms="3000" *args:
     {{ panel }} {{ app }} --ms {{ ms }} {{ args }}
 
-# Record a video of an app
+# Record a video of the firmware in the window
 [group('preview')]
-video app ms="8000" out="demo.mp4" *args:
+video app="expanded" ms="8000" out="demo.mp4" *args:
     {{ panel }} {{ app }} --ms {{ ms }} --video {{ out }} {{ args }}
 
 # Run the ARM binary in the simulator
 [group('preview')]
-sim app="hello" *args:
-    make -C sdk APP={{ app }}
-    {{ uv }} run --with unicorn tools/emu.py sdk/build/{{ app }}/{{ app }}.bin {{ args }}
-
-# === Words ===
-
-# Rebuild an app's word bank
-[group('words')]
-words app *args:
-    {{ uv }} run --with numpy tools/lpcwords.py --list sdk/examples/{{ app }}/words.txt --out sdk/examples/{{ app }}/words.h {{ args }}
-
-# MIDI files to trance riffs
-[group('words')]
-riffs *args:
-    {{ uv }} run --with mido tools/riff.py {{ args }}
+sim app="expanded" *args:
+    make APP={{ app }}
+    {{ uv }} run --with unicorn tools/emu.py build/{{ app }}/{{ app }}.bin {{ args }}
 
 # === QA ===
 
-# Build every app, both targets
+# Check that the editor's browser simulator sounds like the host build (needs emcc and node)
+[group('qa')]
+check-wasm:
+    {{ uv }} run --with numpy tools/check_wasm.py
+
+# Check the editor protocol, the arpeggiator and the MIDI clock in the host build
+[group('qa')]
+check-remote:
+    {{ uv }} run --with numpy tools/check_remote.py
+
+# Build the firmware and the examples, for the synth and for this computer
 [group('qa')]
 build-all:
-    for app in $(ls sdk/examples); do make -s -C sdk APP=$app && make -s -C sdk APP=$app host || exit 1; done
+    for app in expanded hello bringup; do make -s APP=$app && make -s APP=$app host || exit 1; done
 
 # Lint, no changes
 [group('qa')]

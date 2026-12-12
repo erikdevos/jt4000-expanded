@@ -1,7 +1,7 @@
-"""Read MCU flash from a JT-4000 running the FLASHDUMP image (patches/flashdump.py).
+"""Read MCU flash from a JT-4000 running the FLASHDUMP image (docs/research/patches/flashdump.py).
 
 uv run tools/flashdump.py verify                      # compare app area with the known image
-uv run tools/flashdump.py read 0x08000000 0x8000 -o firmware/bootloader.bin
+uv run tools/flashdump.py read 0x08000000 0x8000 -o stock/bootloader.bin
 """
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ def main() -> None:
     out, inp, _ = open_ports(a.port)
     with out, inp:
         if a.cmd == "verify":
-            with open("firmware/custom/flashdump-plain.bin", "rb") as f:
+            with open("stock/custom/flashdump-plain.bin", "rb") as f:
                 want = f.read()
             got = read(out, inp, 0x08008000, 0x400, progress=False)
             ok = got == want[:0x400]
