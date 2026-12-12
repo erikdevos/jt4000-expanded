@@ -2,11 +2,15 @@
 # the file to download is in the artifacts of the run. You sign it yourself with a sideloading tool
 # (AltStore, Sideloadly) and your own Apple ID: see docs/MOBILE.md.
 #
-# Not run on each push: a Mac minute costs ten times a Linux one on a private repository.
+# A manual run only shows up in the Actions tab once this file is on the default branch. Until then the
+# push trigger below starts it for the branch `mobile`. Remove that trigger after the first good build:
+# a Mac minute costs ten times a Linux one on a private repository.
 name: iOS app (unsigned)
 
 on:
   workflow_dispatch:
+  push:
+    branches: [mobile]
 
 jobs:
   build:
