@@ -70,7 +70,7 @@ The path segments come from `cloudfamily` and `cloudmodel` in the device's `conf
 
 - There is no 1.1.3: the server returns 404.
 - The bundled `config.json` still says `"lastVersion":"1.1.1"`.
-- All four files are in `firmware/`, and each matches its MD5. The full API response is in `firmware/listing.json`.
+- All four files are in `firmware/`, and each matches its MD5. The full API response is in `stock/listing.json`.
 
 ## Image format
 
@@ -140,7 +140,7 @@ All four images are 98,304 bytes (96 KiB). They are meant for internal flash at 
 
 Conclusion (inference): a **64-bit block cipher in CBC mode** (XTEA, Blowfish, DES/3DES class), with the same key and IV for V111 and V112. Their first plaintext block (initial SP + reset vector) is unchanged; the rest of the vector table changed. A 128-bit cipher such as AES would make a match of exactly 8 bytes vanishingly unlikely. V114 and V115 share no first block with any other version: the reset vector, the IV or the key changed, and the data can't tell which.
 
-Chip: **STM32G431KBT6** (Cortex-M4, 128 KiB flash), identified from teardown photos; see [HARDWARE.md](HARDWARE.md). App at `0x08008000` + 98,304 bytes = exactly 128 KiB of flash with a 32 KiB bootloader. The G431 has no hardware AES, so the cipher runs in software. An earlier guess here (STM32H7, based on `bootAddress 0x2403FFFC`) was wrong: that address isn't in the G431's memory map and is probably left over from another product's config.
+Chip: **STM32G431KBT6** (Cortex-M4, 128 KiB flash), identified from teardown photos; see [HARDWARE.md](../HARDWARE.md). App at `0x08008000` + 98,304 bytes = exactly 128 KiB of flash with a 32 KiB bootloader. The G431 has no hardware AES, so the cipher runs in software. An earlier guess here (STM32H7, based on `bootAddress 0x2403FFFC`) was wrong: that address isn't in the G431's memory map and is probably left over from another product's config.
 
 ## Update path (SynthTribe → device): observed
 
@@ -191,7 +191,7 @@ Other paths in the same binary:
 
 ### Ways to get at the key
 
-Obsolete: the key was found in Music Tribe's Windows packer (see Image format), SWD reported RDP level 1 ([HARDWARE.md](HARDWARE.md)), and the bootloader was read out by a patched application (`BOOTLOADER.md`). The list is kept as written before that.
+Obsolete: the key was found in Music Tribe's Windows packer (see Image format), SWD reported RDP level 1 ([HARDWARE.md](../HARDWARE.md)), and the bootloader was read out by a patched application (`BOOTLOADER.md`). The list is kept as written before that.
 
 - **USB capture of an update:** shows only the `.bin` we already have.
 - **SWD (SWDIO/SWCLK test points):** if read-out protection (RDP) is level 0, the bootloader and key can be read directly. RDP level 1 blocks flash reads over the debugger.

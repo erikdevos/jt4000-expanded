@@ -1,25 +1,26 @@
-# Working on JT-4000 firmware
+# Working on JT-4000 Expanded
 
-Custom firmware for the Behringer JT-4000 Micro synth (STM32G431, bare-metal C); the same
-image also runs on the JT-4000M, which adds a MIDI socket (`jt_board()`). The user
-has the synth; you cannot see or hear it. Check every change in the simulator first, then
-ask the user to check it on the synth.
+The firmware (`firmware/`), its hardware layer (`core/`) and its browser editor (`editor/`) for the
+Behringer JT-4000 Micro synth (STM32G431, bare-metal C); the same image also runs on the
+JT-4000M, which adds a MIDI socket (`jt_board()`). The user has the synth; you cannot see or
+hear it. Check every change in the simulator first, then ask the user to check it on the synth.
 
 ## Build, simulate and flash loop
 
-Run everything from `sdk/`. A firmware is a folder `examples/<name>/` with a `main.c`.
+Run everything from the repository root. The firmware is `firmware/main.c`; `core/examples/`
+holds two small programs (`hello`, `bringup`) for hardware questions.
 
-1. Start from a working example: `make new APP=<name>` copies `examples/hello`.
-   Read `examples/trance/main.c` before building anything with sound or a menu, and
-   `examples/soundbox/main.c` before drawing live pictures.
-2. Build with `make APP=<name>`. The build must compile with zero warnings.
-3. Simulate: `make APP=<name> sim` draws the display as text. For sound, capture a WAV and
+1. Read `firmware/main.c` (its top comment lists every control) and `firmware/README.md`
+   before changing sound, menus or the editor protocol. A new field in the patch must be
+   added to the firmware, `tools/editor_data.py` and the protocol table together.
+2. Build with `make`. The build must compile with zero warnings.
+3. Simulate: `make sim` draws the display as text. For sound, capture a WAV and
    measure it; never judge audio by reading the code:
-   `uv run --with unicorn ../tools/emu.py build/<name>/<name>.bin --ms 3000 --kb 8420 --wav out.wav`
+   `uv run --with unicorn tools/emu.py build/expanded/expanded.bin --ms 3000 --kb 8420 --wav out.wav`
    (`--kb` holds touch keys: `8000` is the lowest key, B2). Required: the display shows
    what you intend, the log has no `CPU FAULT`, and the WAV has the expected pitch and a
    peak below full scale.
-4. Flash with `make APP=<name> flash`. It takes three seconds and the synth restarts.
+4. Flash with `make flash`. It takes three seconds and the synth restarts.
    If it reports "synth not found", ask the user to hold OSC + SETTINGS while switching
    on, then rerun.
 5. Ask the user what they see and hear, with specific questions (which knob, which
@@ -28,16 +29,17 @@ Run everything from `sdk/`. A firmware is a folder `examples/<name>/` with a `ma
 Report simulator results and hardware results separately: running in the simulator does
 not show that a firmware works on the synth.
 
-## Every firmware calls jt_usb_init()
+## The firmware calls jt_usb_init()
 
 `jt_usb_init()` lets `make flash` restart a running firmware into update mode: the
 USB interrupt answers the flasher's request, whatever the main loop is doing. Without it
 the firmware is still recoverable, but the user must switch the synth off and on with
-OSC + SETTINGS held before every flash.
+OSC + SETTINGS held before every flash. The synth shows up as "JT-4000 Expanded"; the editor
+and the flasher find it by the substring "JT-4000", keep it so.
 
 Flashing is safe to repeat: the factory bootloader validates every image and is never
 overwritten. Code that writes flash below `0x08008000` is the only thing that can make the
-synth unrecoverable. **The SDK has none; add none.**
+synth unrecoverable. **The repository has none; add none.**
 
 ## Resource limits
 
@@ -60,12 +62,11 @@ tails. The output is mono.
 - Share state between the main loop and `render` through plain word-sized variables, and
   wrap multi-field updates (starting a note) in `jt_irq_off()` / `jt_irq_on()`.
 - Compute slow things once per block (pitch, filter coefficients, LFO), fast things per
-  sample. `examples/soundbox/main.c` shows the split.
+  sample. `firmware/main.c` shows the split.
 
 ## Controls
 
-Copy the input code from `examples/simon/main.c` (shortest) or `examples/groove/main.c`
-(modifiers). Each rule below comes from a bug the user found on the synth.
+The input code is in `firmware/main.c`. Each rule below comes from a bug the user found on the synth.
 
 - **Buttons**: a press counts when two readings 8 ms apart agree. Act on the change, not
   the level. One raw reading gave double presses of SELECT.
@@ -80,7 +81,7 @@ Copy the input code from `examples/simon/main.c` (shortest) or `examples/groove/
 - **Combinations**: hold a button and touch a key, or hold SELECT as shift. Anything
   that erases work takes a held press with a countdown on the display.
 - Give each control one job per page and each gesture the same meaning on every page.
-  List them in the comment at the top of `main.c` and in the example's README.
+  List them in the comment at the top of `main.c` and in `firmware/README.md`.
 
 ## Display
 
@@ -91,8 +92,7 @@ Copy the input code from `examples/simon/main.c` (shortest) or `examples/groove/
   second of quiet after the user gets something right before the next thing starts.
 - For scrolling text, compute the speed from the length of the text and the length of the
   scene; otherwise the scene ends before the text does.
-- 17 shades come from a 4 × 4 dither (`SHADE` in `examples/demo/main.c`); `jt_oled_get`
-  lets you draw small, read back and redraw large or dissolve between two pictures.
+- `jt_oled_get` lets you draw small, read back and redraw large or dissolve between two pictures.
 
 ## Sound
 
@@ -102,16 +102,11 @@ Copy the input code from `examples/simon/main.c` (shortest) or `examples/groove/
 - **Level**: sum the voices, multiply by one master gain, `jt_softclip`, then measure the
   WAV: aim for a peak between 0.7 and 0.95. Levels estimated from the code have been
   wrong: one firmware clipped, another played at half level.
-- **Speech** (`jt_lpc.h`) is quiet and mid-heavy: lower the band to about 40 % while
-  `jt_lpc_busy()` is true to keep it intelligible. A phrase is a queue of words fed from
-  the main loop; giving each word its own `hz` makes the voice sing.
-- **Echo and reverb** run at 16 kHz (every other sample) to fit the RAM; `examples/demo`
-  and `examples/simon` have the eight lines that do it.
 - **Resonance**: the analog filter self-oscillates at the top of its resonance range. The
   user wants that; leave the full range reachable.
 - **Random**: use a seed that differs per power-on: mix the sample count at the
   first touch with the knobs' raw readings.
-- You wrote the presets and factory patterns without hearing them. Say so when you
+- You wrote the presets without hearing them. Say so when you
   report, and ask which ones to change.
 
 ## Testing more than the first screen
@@ -119,29 +114,27 @@ Copy the input code from `examples/simon/main.c` (shortest) or `examples/groove/
 - **Scripted play**: `tools/panel.py` loads the host build as a library; the same
   four calls (`jt_host_input`, `jt_host_audio`, `jt_host_display`, `jt_host_strict(1)`)
   work from your own Python, faster than real time. A 60-line bot that read the lit
-  key off the display and pressed it played `simon` for 13 rounds and found problems a
-  screenshot did not show. Import `panel` and use `panel.build(app)` and `panel.boot(lib)`.
+  key off the display and pressed it played a game for 13 rounds and found problems a
+  screenshot did not show. Import `panel` and use `panel.build("expanded")` and `panel.boot(lib)`. `just check-remote` does this for the editor protocol, the arpeggiator and the MIDI clock.
 - **ARM build**: then run it for a few seconds in `tools/emu.py`. Required: no
-  `CPU FAULT`, and the "audio interrupt: worst block" line well under 100 % (the
-  examples are at 23 to 30 %).
+  `CPU FAULT`, and the "audio interrupt: worst block" line well under 100 %. Real load is measured on the synth: with `EXPANDED_DIAG` the firmware reports it over USB (see `firmware/README.md`).
 - **Hardware without the user**: firmware can report over USB. Send a SysEx starting
   `F0 7D` with `jt_midi_send_sysex` every half second and read it with `mido` after
   `make flash`. The storage code was checked on the real EEPROM this way.
-- **Pictures**: `just shot <app>` with a `--script` that reaches a representative moment;
-  keep the result as `docs/shots/<app>.png`.
+- **Pictures**: `just shot` with a `--script` that reaches a representative moment;
+  keep the result as `docs/expanded.png`.
 
-## Finishing an example
+## Finishing a change
 
-Done when: zero warnings for ARM and for `make host`; `just lint` clean; a comment at the
-top of `main.c` listing every control; `examples/<name>/README.md` with a controls table;
-a row in `sdk/README.md`, a line in the main README's quick start, a picture in
-`docs/shots/`; and the user has confirmed it on the synth. Commit when asked.
+Done when: zero warnings for ARM and for `make host`; `just lint` clean; `just check-remote` and
+`just check-wasm` pass; the control comment at the top of `main.c` and `firmware/README.md` say what the
+code does; and the user has confirmed it on the synth. Commit when asked.
 
 ## Look up hardware facts
 
 Take every register address and bit position from the STM32G4 reference manual, RM0440
-(download link in `docs/manuals/README.md`; `pdftotext -layout` makes it searchable)
-or from the stock firmware's own code in `ghidra/out/v115/decomp.c`, and cite it in a
+(download link in `docs/research/manuals/README.md`; `pdftotext -layout` makes it searchable)
+or from the stock firmware's own code in `docs/research/ghidra/out/v115/decomp.c`, and cite it in a
 comment. Other STM32 families use the same register names with different bits; a bit
 remembered from another family gave a USB device that never appeared on the bus.
 
@@ -157,16 +150,16 @@ wait on the ADC left the synth dark and unresponsive.
 
 - `tools/emu.py` (`make sim`) runs the ARM binary you will flash, about five times slower
   than real time, and prints the display as text. Use it to check the build before flashing.
-- `tools/panel.py <app>` compiles the same source for the computer (`make host`, with
-  `sdk/host/host.c` in place of the drivers) and shows it in a window with sound, or
+- `tools/panel.py expanded` compiles the same source for the computer (`make host`, with
+  `core/host/host.c` in place of the drivers) and shows it in a window with sound, or
   renders a picture or video: `--ms 5000 --script "..." --video out.mp4`. Use it to hear a
   change quickly and to make pictures for a README. Its analog filter is an approximation,
   it has no USB, and code that only breaks on ARM will not break there. `midi=903c64` in
   its `--script` (or `jt_host_midi`) delivers MIDI as USB would (clock bytes such as `f8` too),
   and its power switch (`off`, `on`) keeps the EEPROM, so saving can be tested across a power cycle.
 
-Both take the same `--script`. Firmware must build for both: no ARM assembly in an
-example (use `jt_sqrt`, `jt_irq_off`, `jt_irq_on`), and a main loop that calls
+Both take the same `--script`. Firmware must build for both: no ARM assembly in the
+firmware (use `jt_sqrt`, `jt_irq_off`, `jt_irq_on`), and a main loop that calls
 `jt_delay_ms` or `jt_oled_flush` every turn.
 
 ## What the simulator does and does not show
@@ -177,31 +170,34 @@ buttons, turns SELECT, touches keys and prints the display at set times, e.g.
 `--script "500 tap=lfo; 700 enc+16; 900 key=3; 1000 shot"`; use it to check every page of a
 firmware. The simulator does not model USB or exact timing: test USB code on the synth,
 and a display routine that is fast in the simulator might still be slow on hardware. Read
-`uv run --with unicorn ../tools/emu.py --help` for the inputs you can hold.
+`uv run --with unicorn tools/emu.py --help` for the inputs you can hold.
 
 `--board m` simulates a JT-4000M: the display's data/command line is on PB0, and
 `midi=903c64` in a `--script` puts those bytes into its MIDI socket. Run a firmware that
 touches pins or MIDI on both boards. The log names the reason when socket bytes are lost
-(wrong pin mode, baud rate, DMA not set up). Nobody has run SDK code on a real JT-4000M:
+(wrong pin mode, baud rate, DMA not set up). Nobody has run this firmware on a real JT-4000M:
 say so when you report.
 
 Write a register with an unconditional store. `if (m) GPIOB->BSRR = x; else GPIOA->BSRR = y;`
 compiled to two conditional stores, and the simulator then skipped the instruction after
 them and reported `CPU FAULT`; choosing the port and pin first and storing once fixed it
-(`dc` in `sdk/src/oled.c`). The cause is in the simulator, not the synth (inference: the
+(`dc` in `core/src/oled.c`). The cause is in the simulator, not the synth (inference: the
 same code was never flashed).
 
 ## Where things are
 
-- `sdk/README.md`: the API in one page. `sdk/include/*.h` are authoritative.
-- `docs/BOOTLOADER.md`: read before touching `ld/jt4000.ld`, `src/startup.c` or `tools/fwpack.py`.
+- `firmware/README.md`: every control, preset and the editor protocol. `core/README.md`: the API in one
+  page. `core/include/*.h` are authoritative.
+- `docs/BOOTLOADER.md`: read before touching `core/ld/jt4000.ld`, `core/src/startup.c` or `tools/fwpack.py`.
   The image format has rules that fail silently (the synth stays in update mode).
-- `docs/FIRMWARE-MAP.md`: read to stay compatible with stock presets, CC numbers or SysEx.
-- Saving across power-off: `jt_store_*` in `jt4000.h` (see `examples/simon`). Never write the EEPROM
-  with `jt_i2c_write` directly: the stock presets and the bootloader's update flag live in it.
-- Speech: `jt_lpc.h`; words come from `examples/<name>/words.txt` through `just words <name>`
-  (see `examples/simon`). Controls and behaviour of each example: its own `README.md`.
-- `docs/HARDWARE.md`: read before adding a driver for anything the SDK does not cover yet.
+- `docs/research/FIRMWARE-MAP.md`: read to stay compatible with stock presets, CC numbers or SysEx.
+- Saving across power-off: `jt_store_*` in `jt4000.h`. Never write the EEPROM with `jt_i2c_write`
+  directly: the stock presets and the bootloader's update flag live in it. The firmware's record tags
+  (`CN07`, `CS01`) are from its first name, Cinema; keep them, or every saved tweak is lost.
+- `docs/HARDWARE.md`: read before adding a driver for anything the core does not cover yet.
+- `docs/JT-4000M.md`: what is known and unknown about the JT-4000M.
+- `editor/index.html` is one file on purpose. `editor/data.js` and `editor/expanded.wasm` are generated
+  (`just editor`); never edit them.
 
 ## Writing docs
 
@@ -219,9 +215,12 @@ same code was never flashed).
 
 ## House rules
 
-- Stock firmware (`firmware/*.bin`) is Behringer's and stays out of git; `uv run tools/fwfetch.py` downloads it.
-- `ghidra/out/` (decompiled stock firmware) is generated, not stored: `uv run tools/fwfetch.py --all --decrypt`, then `ghidra/analyze.sh 115` and `ghidra/rename.sh`.
+- Stock firmware (`stock/*.bin`) is Behringer's and stays out of git; `uv run tools/fwfetch.py` downloads it.
+- `docs/research/ghidra/out/` (decompiled stock firmware) is generated, not stored: `uv run tools/fwfetch.py --all --decrypt`,
+  then `docs/research/ghidra/analyze.sh 115` and `docs/research/ghidra/rename.sh`.
 - Python tools run through `uv run`; lint with `uv run ruff check .` and `uv run ruff format .`.
-- New SDK features go in `sdk/src` + `sdk/include` with an example that uses them, and a
-  row in `sdk/README.md`. Firmware-specific code stays in its `examples/<name>/` folder.
+- Hardware-level code goes in `core/src` + `core/include`; everything the user hears or sees goes in `firmware/`.
 - Comments say why, and where a hardware fact came from.
+- The project began as the JT-4000 SDK by Helge Sverre (MIT). Keep his copyright line in `LICENSE`, and
+  name the source in a comment when you take code from his repository (`git fetch upstream`).
+- UI text in the editor is English; so are code comments and docs.

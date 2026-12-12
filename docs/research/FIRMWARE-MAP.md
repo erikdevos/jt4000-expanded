@@ -1,6 +1,6 @@
 # JT-4000 firmware map (application 1.1.5)
 
-From the decrypted image `firmware/decrypted/JT-4000_V115.bin`, loaded at `0x08008000` and decompiled with Ghidra 12.1.4. Reproduce with `ghidra/analyze.sh 115`; output lands in `ghidra/out/v115/` (`decomp.c`, `functions.tsv`, `strings.tsv`). 400 functions; names below are Ghidra's defaults (`FUN_<address>`).
+From the decrypted image `stock/decrypted/JT-4000_V115.bin`, loaded at `0x08008000` and decompiled with Ghidra 12.1.4. Reproduce with `ghidra/analyze.sh 115`; output lands in `ghidra/out/v115/` (`decomp.c`, `functions.tsv`, `strings.tsv`). 400 functions; names below are Ghidra's defaults (`FUN_<address>`).
 
 ## SysEx handler: `FUN_08016f28`
 

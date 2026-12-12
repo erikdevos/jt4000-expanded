@@ -2,7 +2,7 @@
 
 Web research, 2026-11-21. Nothing here has been tried on the JT-4000. "Confirmed on" means the authors reported it on that chip; the STM32G4 is not confirmed for any of these.
 
-**Update, same day:** the JT-4000 images are now decrypted without touching the chip. The cipher came from Music Tribe's PRO-800 packer and the key from its Windows build; see [FIRMWARE.md](FIRMWARE.md). The hardware approaches below were not needed: the bootloader was then read out by a patched application installed through the normal update; see [BOOTLOADER.md](BOOTLOADER.md).
+**Update, same day:** the JT-4000 images are now decrypted without touching the chip. The cipher came from Music Tribe's PRO-800 packer and the key from its Windows build; see [FIRMWARE.md](FIRMWARE.md). The hardware approaches below were not needed: the bootloader was then read out by a patched application installed through the normal update; see [BOOTLOADER.md](../BOOTLOADER.md).
 
 Summary at the time of research: no published method is confirmed on the STM32G4, and nobody had publicly decrypted a Behringer `*_CRY_*` image. The two closest reproducible results are flash erase suppression (STM32L422KBT6) and TraceRip (STM32G0).
 

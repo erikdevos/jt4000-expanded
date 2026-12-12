@@ -84,7 +84,7 @@ What follows from this:
 - With no securable area and no PCROP, **code running from flash can read the whole flash**. The bootloader was read out this way on 2026-11-21: a patched stock application, installed through the normal update path, sent it over USB with no protection bypass (`BOOTLOADER.md`).
 - With no write protection, a faulty application could also overwrite the bootloader. Custom code must never write below `0x08008000`.
 
-## Panel controls (verified with `sdk/examples/panel`, 2026-11-21)
+## Panel controls (verified 2026-11-21 with a test program that has since been removed)
 
 | Control | How the MCU sees it | Status |
 |---|---|---|
@@ -99,11 +99,11 @@ What follows from this:
 | Touch keyboard, key-down line | ADC1 channel 15 (PB0): 4080–4095 idle, 51–54 while any key is touched, the same for every key | verified as a key-down line only; the key number comes from the chip at I2C `0x65` (see "Sound path") |
 | Volume | no ADC input reacts | analog only |
 
-- **Correction (same day):** these three ADC assignments were first recorded rotated (PA2 keyboard, PA3 cutoff, PB0 resonance). The SDK's first ADC routine returned, on each call, the channel requested by the previous call, and the test programs happened to read in an order that cancelled the error. The continuous DMA scan in `sdk/src/adc.c` has no such lag, and the table above is from that.
+- **Correction (same day):** these three ADC assignments were first recorded rotated (PA2 keyboard, PA3 cutoff, PB0 resonance). The SDK's first ADC routine returned, on each call, the channel requested by the previous call, and the test programs happened to read in an order that cancelled the error. The continuous DMA scan in `core/src/adc.c` has no such lag, and the table above is from that.
 - Display byte 6 of the LED/key chip, which the stock start-up animation also writes, has no visible effect.
 - The LED/key chip accepts HT16K33 commands (`21` oscillator on, `81` display on, register `40` key data). Stock also sends `F2`, which is not an HT16K33 command; meaning unknown.
 
-## Sound path (verified with `sdk/examples/tone`, 2026-11-21)
+## Sound path (verified 2026-11-21 with a test program that has since been removed)
 
 ```
 MCU DAC1 ch1 (PA4, 12-bit, 32 kHz) ──► analog filter ──► VOLUME ──► output
@@ -123,7 +123,7 @@ MCU DAC1 ch1 (PA4, 12-bit, 32 kHz) ──► analog filter ──► VOLUME ─�
 - Touch-keyboard key order, low to high: B, C, C♯, D, D♯, E, F, F♯, G, G♯, A, A♯, B, C, C♯, D (from the panel photo).
 - At high resonance the tone takes on an edge. The owner's read is that this is the filter folding the wave, not clipping in the digital path (the test signal is at half scale).
 
-## USB (verified with `sdk/src/usb.c`, 2026-11-21)
+## USB (verified with `core/src/usb.c`, 2026-11-21)
 
 | Item | Value |
 |---|---|
@@ -169,7 +169,9 @@ Read from the firmware's pin-setup code (`HAL_GPIO_Init` at `0x0800B2A8` and its
 The JT-4000M Micro adds a MIDI input socket. Its firmware has the same image format, key,
 application address and reset vector as the JT-4000 Micro's (`tools/fwfetch.py --m`), and its
 pin setup differs in three places. Read from the decompiled 1.1.6 image
-(`firmware/decrypted/JT-4000M_V116.bin`, base `0x08008000`); **not checked on a JT-4000M**.
+(`stock/decrypted/JT-4000M_V116.bin`, base `0x08008000`); **not checked on a JT-4000M**.
+
+Status, open questions and first-flash steps: [JT-4000M.md](JT-4000M.md).
 
 | Pin | JT-4000 Micro (1.1.5) | JT-4000M (1.1.6) | Evidence in 1.1.6 |
 |---|---|---|---|
@@ -195,7 +197,7 @@ pin setup differs in three places. Read from the decompiled 1.1.6 image
 
 ### How the SDK tells the two apart
 
-One SDK image runs on both. `jt_gpio_init` reads PA15 and PB0 as inputs with the internal pull-downs before it drives either pin (`detect_board` in `sdk/src/board.c`):
+One SDK image runs on both. `jt_gpio_init` reads PA15 and PB0 as inputs with the internal pull-downs before it drives either pin (`detect_board` in `core/src/board.c`):
 
 | | PA15 | PB0 |
 |---|---|---|
@@ -204,11 +206,11 @@ One SDK image runs on both. `jt_gpio_init` reads PA15 and PB0 as inputs with the
 
 The image treats the synth as a JT-4000M only when PA15 was seen high and PB0 was never high in 64 readings over about 4 ms. A JT-4000 Micro mistaken for a JT-4000M would drive PB0 against the keyboard chip's output; a JT-4000M mistaken for a Micro would drive PA15 against the MIDI receiver. The PA15 and PB0 levels in the table are inference from the two firmwares' pin setups; neither has been measured.
 
-**Verified on a JT-4000 Micro (2026-11-24):** `sdk/examples/tone` built with this test was flashed; the display, touch keys and knobs worked, so the synth was taken for a Micro. The JT-4000M row is untested.
+**Verified on a JT-4000 Micro (2026-11-24):** a test program built with this was flashed; the display, touch keys and knobs worked, so the synth was taken for a Micro. The JT-4000M row is untested.
 
 ## Reference documents
 
-Not stored in the repository; `docs/manuals/README.md` lists where to download each one (st.com, 2026-11-21):
+Not stored in the repository; `docs/research/manuals/README.md` lists where to download each one (st.com, 2026-11-21):
 
 | File | Why it matters |
 |---|---|

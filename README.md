@@ -1,31 +1,26 @@
-# JT-4000 Micro custom firmware SDK
+# JT-4000 Expanded
 
-![The JT-4000 Micro running the example firmwares, with its 128 x 32 pixel display shown large: the demo, groove, acid, simon, choir and drone](docs/header.gif)
-
-A C SDK and a USB flasher for writing your own firmware for the Behringer JT-4000 Micro
-synthesizer, with a simulator and a desktop window for trying it without the synth. Firmware
-is flashed over the synth's own USB port in about three seconds.
-
-[![Video: the example firmwares being played](docs/video.jpg)](https://youtu.be/6p2UCR0Uu50)
-
-This repository holds two things:
-
-- **`sdk/`**: a small C SDK. Display, lights, buttons, knobs, touch keyboard, 32 kHz audio
-  out, the analog filter, USB MIDI, storage that survives power-off, sound building blocks
-  (oscillators, envelopes, filter, delay, grains, reverb), Speak & Spell style speech and a
-  menu system.
-- **The reverse-engineering work behind it** (`docs/`, `tools/`, `ghidra/`): the firmware
-  encryption, the bootloader's update protocol, the SysEx commands and the hardware map.
+Custom firmware for the Behringer JT-4000 Micro, and a browser editor to play with it from your
+computer over USB. The firmware turns the synth into an eight-voice performance instrument:
+112 presets in seven banks (16 slots of your own), eleven waveforms including a supersaw, a real
+ADSR envelope, a voice limit down to mono, an arpeggiator with latch, a 16-step sequencer that
+follows a MIDI clock, and a menu of effects. The editor, **JT-4000 Expanded Editor**, shows every
+setting at a glance, edits patches and step sequences, controls the synth live, and has a
+simulator that makes the sound in your browser when no synth is connected.
 
 This project is unofficial and is not affiliated with or endorsed by Behringer / Music Tribe.
-You flash your synth at your own risk; see [Safety](#safety-and-recovery) for why the risk is
+You flash your synth at your own risk; see [Safety and recovery](#safety-and-recovery) for why the risk is
 small.
+
+![The JT-4000 Micro running the firmware, with its 128 x 32 pixel display shown large](docs/expanded.png)
 
 ## Quick start
 
 Requires `arm-none-eabi-gcc`, `make`, [`uv`](https://docs.astral.sh/uv/) and
 [`just`](https://github.com/casey/just). Developed and tested on macOS. Not tested on Linux or
-Windows; the only macOS-specific part is `fwfetch.py`'s default path to SynthTribe.
+Windows; the only macOS-specific part is `fwfetch.py`'s default path to SynthTribe. The editor
+needs Chrome or Edge for the synth (Web MIDI); the simulator in it works in any recent browser,
+and `emcc` ([Emscripten](https://emscripten.org/)) builds it.
 
 ```sh
 brew install arm-none-eabi-gcc arm-none-eabi-binutils uv just     # macOS
@@ -35,127 +30,72 @@ All commands run from the repository root. `just` on its own lists them.
 
 ```sh
 just fetch            # download the stock firmware once, so you can go back
-just flash acid       # build an example and flash it to the synth
-just host acid        # or run it in a window on this computer, with sound
-just new mysynth      # start your own in sdk/examples/mysynth, copied from hello
+just flash            # build the firmware and flash it to the synth
+just editor           # the browser editor, with the simulator
+just host             # or run the firmware in a window on this computer, with sound
 just stock            # flash the stock firmware again
+just stock-m          # the same on a JT-4000M (not yet tried on one)
 ```
 
 Connect the synth by USB and switch it on before `just flash`. The flasher restarts the synth
-into update mode by itself, from stock firmware and from SDK firmware. If it reports "synth not
+into update mode by itself, from stock firmware and from this firmware. If it reports "synth not
 found", hold **OSC + SETTINGS** while switching the synth on (the button lights blink) and run
 the command again.
 
 The stock firmware is Behringer's and is not part of this repository. `just fetch` downloads it
-from Music Tribe's update server the way SynthTribe does.
+from Music Tribe's update server the way SynthTribe does, into `stock/`.
 
-### Examples
-
-`just flash <name>` or `just host <name>` with one of these. Each has its controls in
-`sdk/examples/<name>/README.md` or in the comment at the top of its `main.c`.
-
-| Name | What it is |
-|---|---|
-| `acid` | A 303-style bassline machine with accent and slide |
-| `cinema` | A piano-style eight-voice polysynth with 80 Pro 800 style presets and 16 slots of your own, a menu of 21 effects and sound options, scales, chords, an arpeggiator and a sequencer |
-| `groove` | A six-track groovebox: drums, bass, lead and a voice |
-| `drone` | An additive drone: the 16 keys are 16 partials |
-| `choir` | A pad made from frozen speech, up to four voices |
-| `speak` | A talking typewriter: 267 words, spoken or sung at any note |
-| `simon` | A memory game with melodies and a talking opponent |
-| `trance` | A supersaw with a trance gate and built-in riffs |
-| `soundbox` | An ambient sound box that plays itself |
-| `demo` | A demoscene-style demo: music, pictures and speech, then a synth to play |
-| `tone`, `hello`, `panel`, `bringup` | Small starting points and hardware tests |
+The firmware has its own README with every control, every preset, the menu and the protocol the
+editor speaks: [`firmware/README.md`](firmware/README.md).
 
 ### All commands
 
 | Command | Does |
 |---|---|
-| `just apps` | List the examples |
-| `just build <name>` | Build without flashing |
-| `just flash <name>` | Build and flash |
-| `just new <name>` | New firmware from `hello` |
-| `just host <name>` | Run in the window |
-| `just shot <name> [ms]` | Save a picture of the window after `ms` milliseconds |
-| `just video <name> [ms] [file]` | Save a video with sound |
-| `just sim <name>` | Run the ARM binary in the simulator and print the display |
-| `just words <name>` | Rebuild a firmware's speech from its `words.txt` |
-| `just fetch`, `just stock` | Download, and flash, the stock firmware |
-| `just editor` | Browser editor for `cinema`: patch editor, preset pop-up and map, step editor, remote control over USB (Chrome or Edge), and a simulator of the synth in the page (needs `emcc`) |
-| `just check-remote` | Check `cinema`'s editor protocol in the host build |
+| `just build` | Build the firmware without flashing |
+| `just flash` | Build and flash |
+| `just editor [port]` | The editor: a patch editor with a preset pop-up and map, a step editor, remote control over USB and a simulator of the synth (needs `emcc` for the simulator) |
+| `just host` | Run the firmware in a window that looks like the synth, with sound |
+| `just shot [app] [ms]` | Save a picture of the window after `ms` milliseconds |
+| `just video [app] [ms] [file]` | Save a video with sound |
+| `just sim` | Run the ARM binary in the simulator and print the display |
+| `just fetch`, `just stock`, `just stock-m` | Download, and flash, the stock firmware of a JT-4000 Micro or a JT-4000M |
+| `just check-remote` | Check the editor protocol, the arpeggiator and the MIDI clock in the host build |
 | `just check-wasm` | Check that the editor's browser simulator sounds like the host build (needs `emcc` and `node`) |
-| `just check` | Lint the tools and build every example |
+| `just check` | Lint the tools and build everything |
 
-Without `just`, the same builds are `make` targets inside `sdk/`; see
-[`sdk/README.md`](sdk/README.md).
+Without `just`, the same builds are `make` targets; see [`core/README.md`](core/README.md).
 
 ## Try it without the synth
 
-`just host <name>` compiles a firmware's source for your computer and runs it in a window
-drawn after the instrument, with sound. Click and drag the controls, press P for a
-screenshot and R to record a video.
-
-| | |
-|---|---|
-| ![groove](docs/shots/groove.png) `groove` | ![acid](docs/shots/acid.png) `acid` |
-| ![drone](docs/shots/drone.png) `drone` | ![choir](docs/shots/choir.png) `choir` |
-| ![speak](docs/shots/speak.png) `speak` | ![soundbox](docs/shots/soundbox.png) `soundbox` |
-| ![simon](docs/shots/simon.png) `simon` | ![demo](docs/shots/demo.png) `demo` |
-| ![cinema](docs/shots/cinema.png) `cinema` | |
-
-The window runs the firmware's real code on simulated hardware: the analog filter is a digital
-approximation and there is no USB. `just sim <name>` runs the actual ARM binary, slowly and
+`just host` compiles the firmware's source for your computer and runs it in a window drawn after
+the instrument, with sound. Click and drag the controls, press P for a screenshot and R to
+record a video. The window runs the real code on simulated hardware: the analog filter is a
+digital approximation and there is no USB. `just sim` runs the actual ARM binary, slowly and
 without a window; use it to prove that a build runs. Judge sound on the synth.
 
-## A firmware in twenty lines
-
-```c
-#include "jt4000.h"
-#include "jt_dsp.h"
-
-static jt_osc_t osc = {.wave = JT_WAVE_SAW};
-
-static void render(int16_t *out, int n) {            /* called from the audio interrupt */
-    for (int i = 0; i < n; i++) out[i] = (int16_t)(jt_osc_next(&osc) * 12000.0f);
-}
-
-int main(void) {
-    jt_init();                                        /* clock, display, panel, knobs, keyboard */
-    jt_usb_init();                                    /* USB MIDI; also lets `just flash` restart the synth */
-    jt_audio_init(render);
-    for (;;) {
-        int key = jt_keyboard_lowest(jt_keyboard());
-        if (key >= 0) jt_osc_hz(&osc, jt_note_hz(47 + key), JT_SAMPLE_RATE);
-        jt_filter(jt_pot(JT_ADC_CUTOFF) / 4, jt_pot(JT_ADC_RESONANCE) / 4);
-        jt_delay_ms(10);
-    }
-}
-```
-
-The full API is in [`sdk/README.md`](sdk/README.md) and the headers in `sdk/include/`.
+`just editor` has a second simulator, the same firmware built for WebAssembly, which runs in
+the browser page and takes the editor's controls as if it were the synth.
 
 ## What you are working with
 
 | | |
 |---|---|
 | Processor | STM32G431KBT6: Cortex-M4 with FPU, 170 MHz |
-| Memory | 96 KiB of flash for your firmware, 32 KiB of RAM |
+| Memory | 96 KiB of flash for the firmware, 32 KiB of RAM |
 | Audio | 12-bit DAC, 32 kHz, mono, followed by the analog filter |
 | Display | 128 × 32 OLED (16 × 4 characters) |
 | Controls | 16 touch keys, 6 lit buttons, a push encoder, cutoff and resonance knobs |
 | Connection | USB (MIDI when running, serial in update mode) |
 
 The analog filter comes after the DAC, so it filters everything, digital effects included.
-32 KiB of RAM holds about half a second of delay memory at 16 kHz.
 
-Everything in the SDK has run on a real JT-4000 Micro.
-
-The JT-4000M (the version with a MIDI socket) has the same processor and firmware format. An
-SDK image detects it at start-up, moves the display's data/command line to the JT-4000M's pin
-and delivers the socket's MIDI through `jt_midi_get`. This is built from the JT-4000M's stock
+The JT-4000M (the version with a MIDI socket) has the same processor and firmware format. The
+image detects it at start-up, moves the display's data/command line to the JT-4000M's pin and
+delivers the socket's MIDI through `jt_midi_get`. This is built from the JT-4000M's stock
 firmware and runs in the simulator (`tools/emu.py --board m`); it has not been tried on a
-JT-4000M. `tools/flash.py` refuses to put one synth's stock firmware on the other.
+JT-4000M. Read [`docs/JT-4000M.md`](docs/JT-4000M.md) before the first flash on one.
+`tools/flash.py` refuses to put one synth's stock firmware on the other.
 
 ## Safety and recovery
 
@@ -164,35 +104,37 @@ It checks the firmware image before starting it and offers three ways into updat
 
 1. Hold **OSC + SETTINGS** while switching on. This works whatever firmware is flashed.
 2. If an image fails its check (after an interrupted flash), the synth starts in update mode.
-3. Running firmware asks for it (the stock firmware over SysEx, SDK firmware the same way).
+3. Running firmware asks for it (the stock firmware over SysEx, this firmware the same way).
 
 A broken firmware is recovered by holding **OSC + SETTINGS** at power-on. The only code that
-can do permanent damage is code that writes to flash below `0x08008000`; the SDK contains none.
+can do permanent damage is code that writes to flash below `0x08008000`; this repository
+contains none.
 
-Your presets are stored in a separate memory chip (an EEPROM). The SDK's storage functions use
-only a part of it that the stock firmware never touches, so presets survive custom
-firmware. Firmware that writes the chip directly might overwrite them. Back up first, on stock
-firmware, with `uv run tools/sysex.py dump presets -o dumps/all-presets.syx`.
+Your presets are stored in a separate memory chip (an EEPROM). The firmware's storage
+functions use only a part of it that the stock firmware never touches, so the stock presets
+survive. Firmware that writes the chip directly might overwrite them. Back up first, on stock
+firmware, with `uv run tools/sysex.py dump presets -o dumps/all-presets.syx`. On a JT-4000M
+use `just fetch --m` for the stock firmware; see [`docs/JT-4000M.md`](docs/JT-4000M.md).
 
 ## Repository map
 
 | Path | Content |
 |---|---|
-| `sdk/` | The SDK, its examples and its own README |
-| `tools/` | `fwfetch.py` (download stock firmware), `flash.py` (flasher), `fwpack.py` (packaging, encryption), `emu.py` (simulator), `sysex.py` (talk to stock firmware), `riff.py` (MIDI file to riff for `examples/trance`), `lpcwords.py` (word list to LPC speech), `panel.py` (the synth in a window), `editor/` and `cinema_data.py` (the browser editor for `cinema` and the generator of its data) |
-| `docs/` | `HARDWARE.md` (pins, parts), `BOOTLOADER.md` (start-up rules, update protocol), `FIRMWARE.md` (image format, encryption), `SYSEX.md`, `FIRMWARE-MAP.md` (stock firmware internals, preset format, EEPROM layout, CC map), `VERSIONS.md`, `ROADMAP.md`, `PRIOR-WORK.md`, `shots/` (pictures from `panel.py`) |
-| `firmware/` | Empty until you run `tools/fwfetch.py` (`--all --decrypt` for every version, decrypted, as the Ghidra scripts expect) |
-| `ghidra/` | Scripts and named symbols for reading the stock firmware |
+| `firmware/` | The firmware: `main.c`, the wave tables, and its README |
+| `core/` | The hardware layer under it: drivers, DSP blocks, the linker script, the host build, and two small programs (`hello`, `bringup`) |
+| `editor/` | The browser editor: `index.html`, the simulator's AudioWorklet; `data.js` and `expanded.wasm` are generated by `just editor` |
+| `tools/` | Flashing and packaging (`flash.py`, `fwpack.py`, `fwfetch.py`, `fwcrypt.py`), the simulators (`emu.py`, `panel.py`), the editor's generator and checks, and `sysex.py` for the stock firmware |
+| `docs/` | `HARDWARE.md` (pins, parts), `BOOTLOADER.md` (start-up rules, update protocol), `SYSEX.md`, `JT-4000M.md` |
+| `docs/research/` | How the stock firmware works: image format and encryption, memory map, earlier work, Ghidra scripts, captures |
+| `stock/` | Empty until you run `tools/fwfetch.py` (`--all --decrypt` for every version, decrypted, as the Ghidra scripts expect) |
 | `AGENTS.md` | Working rules for AI coding agents |
 
 The tools end with a one-line `error:` on failure; set `JT_DEBUG=1` for the traceback.
-`just words <app>` runs `lpcwords.py`.
 
 ## Building with an AI agent
 
 `AGENTS.md` tells a coding agent how to work in this repository: the build, simulate and
-flash loop, the limits of the chip, and the bugs behind each rule. Point your agent
-at the repository and describe the instrument you want.
+flash loop, the limits of the chip, and the bugs behind each rule.
 
 ## Licence
 
@@ -201,5 +143,15 @@ firmware.
 
 ## Credits
 
-- 8×8 font: Daniel Hepper, public domain (`sdk/third_party/font8x8_basic.h`).
-- Earlier work on the JT-4000 and related Behringer devices: see `docs/PRIOR-WORK.md`.
+This project grew from the open-source JT-4000 SDK by Helge Sverre
+([HelgeSverre/jt4000-sdk](https://github.com/HelgeSverre/jt4000-sdk), MIT). The hardware layer in
+`core/`, the flasher and packer, the simulators and the reverse-engineering notes in `docs/` are
+his work, with our changes on top; the firmware and the editor are ours. We keep an `upstream`
+remote to his repository and have taken over a few later improvements from it: the gate block in
+`core/include/jt_dsp.h`, the EEPROM that survives the window's power switch, a bootloader finding
+in `docs/BOOTLOADER.md`, the MIDI-clock approach and the accent colours of the editor. The commits
+and the comments in the code name where each came from.
+
+- 8×8 font: Daniel Hepper, public domain (`core/third_party/font8x8_basic.h`).
+- Earlier work on the JT-4000 and related Behringer devices: see
+  [`docs/research/PRIOR-WORK.md`](docs/research/PRIOR-WORK.md).

@@ -39,7 +39,7 @@ Recommendation: C or Rust, producing a `.bin` linked at `0x08008000`, then one p
 
 ## Phases
 
-1. **Map the stock firmware (no risk).** Load 1.1.5 in Ghidra (`ghidra/`) with the STM32G431 register map (SVD). Label: SysEx handler, preset load/save, EEPROM driver, OLED driver, key scanning, audio engine. Diff 1.1.1→1.1.5 to see what Behringer changed. Output: `docs/FIRMWARE-MAP.md`, and the preset byte layout.
+1. **Map the stock firmware (no risk).** Load 1.1.5 in Ghidra (`ghidra/`) with the STM32G431 register map (SVD). Label: SysEx handler, preset load/save, EEPROM driver, OLED driver, key scanning, audio engine. Diff 1.1.1→1.1.5 to see what Behringer changed. Output: `docs/research/FIRMWARE-MAP.md`, and the preset byte layout.
 2. **Board map (no risk).** From the code plus continuity checks: which pin does what (OLED, EEPROM, pots, touch keys, DAC, filter control, MIDI in). Output: a pin table in `docs/HARDWARE.md`.
 3. **Bootloader behaviour (the gating question).** Find out, from the app's "reboot to DFU" path and from SynthTribe's "Device is in DFU mode" handling:
    - how the bootloader decides to stay in update mode (the trailer? a RAM flag? a pin?),
@@ -57,18 +57,18 @@ Recommendation: C or Rust, producing a `.bin` linked at `0x08008000`, then one p
 
 - Phase 3, app side read (see "What the application tells us about the bootloader" in FIRMWARE-MAP.md): the app neither reads nor clears the update flag and never checks the trailer, so both jobs belong to the bootloader. Remaining unknowns need observation: a watched stock update, and an I2C capture of the EEPROM at power-up.
 
-- **Phase 4 done (2026-11-21): a modified image runs.** `firmware/custom/JT-4000_INTFLASH_CRY_TEST1.bin` (splash text `JT-4000 MICRO` → `JT-4001 MICRO`, trailer byte-sum recomputed, re-encrypted with `tools/fwpack.py`) was flashed through SynthTribe's normal update, with Proxyman serving the file and its MD5. The synth booted showing `JT-4001 MICRO`. So the bootloader accepts images that Behringer didn't build: there is no signature. Not yet known: whether it checks the byte-sum at all (the test image had a correct one). Log: `captures/synthtribe-update-test1.log`.
+- **Phase 4 done (2026-11-21): a modified image runs.** `stock/custom/JT-4000_INTFLASH_CRY_TEST1.bin` (splash text `JT-4000 MICRO` → `JT-4001 MICRO`, trailer byte-sum recomputed, re-encrypted with `tools/fwpack.py`) was flashed through SynthTribe's normal update, with Proxyman serving the file and its MD5. The synth booted showing `JT-4001 MICRO`. So the bootloader accepts images that Behringer didn't build: there is no signature. Not yet known: whether it checks the byte-sum at all (the test image had a correct one). Log: `captures/synthtribe-update-test1.log`.
 - The flashing pipeline for custom images: three Proxyman scripting rules (version → 1.1.6 + checksum; `1.1.6/60` → `1.1.5/60`; serve local file), left **disabled** in Proxyman. Enable them and point the file path at the image to flash.
 
-- **Phase 3 answered (2026-11-21): the bootloader is read out and its boot decision is known**, see [BOOTLOADER.md](BOOTLOADER.md). An invalid image keeps the synth in update mode, and holding two controls (PB4 and PA10 low) at power-on forces update mode. Flashing custom images is therefore recoverable. Packaging rules: `length ≥ 0x10000` and covering all code, byte-sum over the first `length` bytes, marker `ACEFACEF`.
+- **Phase 3 answered (2026-11-21): the bootloader is read out and its boot decision is known**, see [BOOTLOADER.md](../BOOTLOADER.md). An invalid image keeps the synth in update mode, and holding two controls (PB4 and PA10 low) at power-on forces update mode. Flashing custom images is therefore recoverable. Packaging rules: `length ≥ 0x10000` and covering all code, byte-sum over the first `length` bytes, marker `ACEFACEF`.
 
 - **Own flasher works (2026-11-21):** `tools/flash.py` flashes an image in about 3 seconds over the bootloader's serial protocol, with no SynthTribe or Proxyman. Update mode is entered by SysEx command `02` or by holding OSC + SETTINGS at power-on (both verified). The Proxyman rules are disabled and no longer needed.
 
-- **Phase 6 started (2026-11-21): first from-scratch firmware runs.** `sdk/` builds a C image with `arm-none-eabi-gcc`; `make flash` packages and flashes it. `examples/hello` shows text and a counter on the OLED and reads the OSC and SETTINGS buttons. `jt_enter_update_mode()` returns to the bootloader from running code. `tools/emu.py` runs an image on the host and renders the display. Key lesson: the bootloader pops 8 bytes from the application's initial stack, see [BOOTLOADER.md](BOOTLOADER.md).
+- **Phase 6 started (2026-11-21): first from-scratch firmware runs.** `sdk/` builds a C image with `arm-none-eabi-gcc`; `make flash` packages and flashes it. `examples/hello` shows text and a counter on the OLED and reads the OSC and SETTINGS buttons. `jt_enter_update_mode()` returns to the bootloader from running code. `tools/emu.py` runs an image on the host and renders the display. Key lesson: the bootloader pops 8 bytes from the application's initial stack, see [BOOTLOADER.md](../BOOTLOADER.md).
 
-- SDK inputs and lights added (2026-11-21): LED/key chip, ADC and encoder drivers, verified with `examples/panel`. See "Panel controls" in [HARDWARE.md](HARDWARE.md).
+- SDK inputs and lights added (2026-11-21): LED/key chip, ADC and encoder drivers, verified with `examples/panel`. See "Panel controls" in [HARDWARE.md](../HARDWARE.md).
 
-- **First sound from custom firmware (2026-11-21).** `sdk/examples/tone`: an oscillator through the analog filter, played from the touch keyboard, with cutoff, resonance, pitch (SELECT) and waveform (OSC) all working. See "Sound path" in [HARDWARE.md](HARDWARE.md).
+- **First sound from custom firmware (2026-11-21).** `sdk/examples/tone`: an oscillator through the analog filter, played from the touch keyboard, with cutoff, resonance, pitch (SELECT) and waveform (OSC) all working. See "Sound path" in [HARDWARE.md](../HARDWARE.md).
 
 - **SDK at full speed with a playable voice (2026-11-21).** 170 MHz clock (inherited from the bootloader, or brought up by `jt_clock_170mhz()`; both timed on hardware), FPU on, audio rendered in the DMA interrupt in 2 ms blocks, 16-key keyboard read over I2C2, knobs read by a free-running ADC scan with DMA. Two bugs found on the way: the first ADC routine lagged one request behind, which had hidden a rotated channel table; and the keyboard chip must be polled slowly and debounced.
 

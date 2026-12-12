@@ -1,13 +1,13 @@
-# cinema: a polyphonic performance synth with 96 presets and 16 slots of your own
+# JT-4000 Expanded firmware: a polyphonic performance synth with 112 presets
 
-`cinema` is played like a piano. Eight voices, each two oscillators and a triangle sub,
+JT-4000 Expanded is played like a piano. Eight voices, each two oscillators and a triangle sub,
 pass through a velocity-aware resonant low-pass filter, a set of effects and a dark, damped reverb.
 SELECT steps through 112 presets: 96 factory sounds in six banks and 16 USER slots in the sixth bank. Bank 7, supersaw and acid, comes after the USER bank so that nothing you saved moves. Every button has two layers: a tap switches something, and holding the
 button while turning SELECT sets how much. The output is mono.
 
 ```sh
-just host cinema      # in the desktop window, with sound
-just flash cinema     # on the synth
+just host      # in the desktop window, with sound
+just flash     # on the synth
 ```
 
 ## Controls
@@ -68,7 +68,7 @@ each lives in the code:
   51% with three, against 64% for eight voices of saw. The three first ones keep their numbers, so
   saved patches sound as before. The new ones are plain formulas, not recordings of other synths: they take after
   the shapes, not the instruments. Only the square uses PWM. Sine, organ, fold, rectified and phase saw are read from
-  tables (`wavetables.h`, written by `tools/gen_cinema_waves.py`). Measured on the synth with eight voices of preset 1
+  tables (`wavetables.h`, written by `tools/gen_waves.py`). Measured on the synth with eight voices of preset 1
   and long notes, the load is 62% for saw and triangle, 73% for square, 72 to 77% for the new shapes, and the
   synth does not shed voices. The first version of organ and fold, worked out with sines, took 90% and 85% and made
   it shed, which is why they are tables now.
@@ -88,7 +88,7 @@ each lives in the code:
   are presets for those four knobs. Factory presets use the shapes, so they sound as before; a saved tweak with a
   custom envelope keeps its four numbers.
 
-The Prophet-600 had no pulse-width modulation, oscillator sync, noise source or effects. The cinema
+The Prophet-600 had no pulse-width modulation, oscillator sync, noise source or effects. The JT-4000 Expanded
 firmware adds them, per preset, in the menu (see below): they are what makes the string machines,
 sync leads, breathy flutes and the chorus pads possible.
 
@@ -281,7 +281,7 @@ to the browser editor (see [Editor in the browser](#editor-in-the-browser)).
 
 ### MIDI clock
 
-Cinema follows a MIDI clock from a DAW or a drum machine, over USB or on the JT-4000M's MIDI
+The firmware follows a MIDI clock from a DAW or a drum machine, over USB or on the JT-4000M's MIDI
 socket. While ticks (24 a beat) arrive:
 
 - the sequencer plays one step on every sixth tick, and the SEQ page reads `EXT RUN` or `EXT STOP` with the tempo it measures;
@@ -303,8 +303,8 @@ song position, a lost clock and the arpeggiator on four rates.
 
 ## Editor in the browser
 
-`just editor` generates `tools/editor/data.js` from `main.c` (presets, effect fields, envelopes, scales), serves
-`tools/editor/` on `localhost:8765` and opens it in Chrome. Web MIDI needs Chrome or Edge; Safari and Firefox do
+`just editor` generates `editor/data.js` from `firmware/main.c` (presets, effect fields, envelopes, scales), serves
+`editor/` on `localhost:8765` and opens it in Chrome. Web MIDI needs Chrome or Edge; Safari and Firefox do
 not have it. Connect the synth by USB-C, click **Connect** and allow MIDI with SysEx.
 
 The top bar holds the preset in a display-style readout (click it for a pop-up with all 112 presets in banks, or as a
@@ -326,8 +326,8 @@ A playable keyboard sits at the bottom: **Piano** is a chromatic keyboard over s
 chord applied. Without a synth it works offline and nothing is sent.
 
 The **Simulator** button runs the firmware itself in the page, so you can hear the presets and the sequencer without
-the synth. It is the same source as the synth, built for WebAssembly (`make APP=cinema wasm`, with `sdk/host/host.c`
-in place of the drivers) and run in an AudioWorklet by `tools/editor/sim-worklet.js`. The editor talks to it with the
+the synth. It is the same source as the synth, built for WebAssembly (`make wasm`, with `core/host/host.c`
+in place of the drivers) and run in an AudioWorklet by `editor/sim-worklet.js`. The editor talks to it with the
 same control changes and dumps as to the real synth, so every control, the step editor and the keyboard work on it.
 The synth's display shows in the bottom corner, with two knobs for cutoff and resonance. Not the real
 thing: the analog filter is the digital stand-in from `host.c`, so judge cutoff and resonance on the synth; there is no
@@ -367,7 +367,7 @@ whenever its state changes, from the page or from its own buttons, 80 ms after t
 | Load report `F0 7D 03` | Load, voices, shed, `F7` (7 bytes), four times a second whether or not anything changed. Load is the longest block of the last 250 ms in % of the time a block has, 0 to 127; over 100 means a block ran late. Voices is 0 to 8. Shed is 1 while the synth cuts releases short because the load is high. |
 
 Values above a field's range are clamped. The field order and the 40 bytes are checked at build time
-(`_Static_assert` in `main.c`) and by `tools/cinema_data.py`, so a new field must be added to the firmware, the
+(`_Static_assert` in `main.c`) and by `tools/editor_data.py`, so a new field must be added to the firmware, the
 generator and this table together. `just check-remote` sends these messages to the host build and checks what comes
 back. The notes sent from the page go through the arpeggiator when it is on, like the touch keys; latch is a button on the synth and has no control in the page.
 

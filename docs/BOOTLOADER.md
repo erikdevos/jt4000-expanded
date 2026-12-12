@@ -4,18 +4,18 @@ The 32 KiB bootloader at `0x08000000`, read out of the MCU on 2026-11-21.
 
 | | |
 |---|---|
-| File | `firmware/bootloader.bin`, 32,768 bytes, MD5 `2f1f4e5abd16185d587037892bdd006a` |
+| File | `stock/bootloader.bin`, 32,768 bytes, MD5 `2f1f4e5abd16185d587037892bdd006a` |
 | Used | about `0x6981` bytes (26.4 KiB); the rest is `FF` |
 | Strings | `BEHRINGER`, `JT-4000 MICRO BOOTLOADER`, `BE_P0EJW_BOOT9`, and the firmware key `-MakeLoveNotWar-` at offset `0x63A8` |
 | Vectors | initial SP `0x20004610`, reset `0x080002B9` |
-| Decompiled | `ghidra/analyze-boot.sh` → `ghidra/out/boot/` (238 functions) |
+| Decompiled | `docs/research/ghidra/analyze-boot.sh` → `ghidra/out/boot/` (238 functions) |
 
 ## How it was read
 
 The chip is read-protected against the debug port (RDP level 1), but code running from flash can read all of flash, and no area is hidden (see [HARDWARE.md](HARDWARE.md)). So the stock application was patched to read flash on request:
 
-- `patches/flashdump.py` redirects one call in `sysex_send_current_preset` to a 52-byte routine in the image's unused space. Request `F0 00 20 32 00 01 38 00 00 <lo7> <hi7> F7` returns 32 bytes at `0x08000000 + block × 32` as 64 nibbles.
-- The image was flashed through SynthTribe's normal update (see [FIRMWARE.md](FIRMWARE.md)).
+- `docs/research/patches/flashdump.py` redirects one call in `sysex_send_current_preset` to a 52-byte routine in the image's unused space. Request `F0 00 20 32 00 01 38 00 00 <lo7> <hi7> F7` returns 32 bytes at `0x08000000 + block × 32` as 64 nibbles.
+- The image was flashed through SynthTribe's normal update (see [FIRMWARE.md](research/FIRMWARE.md)).
 - `tools/flashdump.py verify` first read the application area back and compared it with the flashed image (match), then `read 0x08000000 0x8000` produced the dump.
 
 ## Boot decision: `main` at `0x080060A8`
