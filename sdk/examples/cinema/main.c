@@ -439,6 +439,139 @@ static volatile uint32_t tempo = 86;
 static volatile uint32_t transport;
 static volatile uint32_t start_pending;
 static volatile uint32_t stop_pending;
+static uint32_t sample_in_step, step_index = STEPS - 1;     /* the sequencer's place; the clock code below moves it */
+static uint8_t g_arp_rate = 1;                              /* the arpeggiator's rate, 0 to 3; it starts at 1/16 */
+
+/* ---- MIDI clock in. While clock ticks (F8, 24 a beat) arrive over USB or the JT-4000M's socket,
+ * the sequencer plays a step every 6 ticks, the arpeggiator is locked to those steps and the
+ * tempo-locked effects follow the measured tempo. Start (FA), continue (FB), stop (FC) and song
+ * position (F2) are obeyed. Half a second without a tick gives the tempo back to the panel.
+ * render reads the MIDI queue, so the clock keeps its time while the main loop is busy; what is
+ * not clock goes on to the main loop in a small ring. The method and its timing constants come
+ * from the acid example of the upstream jt4000-sdk (Helge Sverre, MIT, commit a5d24e4). ---- */
+#define CLK_TICKS 25                        /* tick times kept: 24 intervals, one beat */
+#define CLK_GONE 16000                      /* 0.5 s without a tick: the clock has stopped */
+#define START_WAIT 3200                     /* 0.1 s: a start with no tick by then came with no clock */
+#define START_KEEP 64000                    /* 2 s: a clock that begins this long after a start is that start's */
+static volatile uint8_t ext;                /* ticks are arriving: the clock sets the tempo */
+static volatile uint32_t ext_step_due;      /* sixteenth steps whose tick has come and render has not played */
+static volatile uint32_t ext_bpm = 86;      /* the tempo measured from the ticks */
+static volatile float ext_step_samples = 5581.0f;
+static uint32_t clk_ticks;                  /* ticks since the start: the arpeggiator's notes fall on them */
+static volatile uint32_t ext_arp_due;       /* arpeggiator notes whose tick has come and render has not played */
+static const uint8_t ARP_TICKS[4] = {12, 6, 3, 4};      /* 1/8, 1/16, 1/32, 1/16 triplet in ticks */
+static struct {
+    uint32_t at[CLK_TICKS], last, start_at;
+    int n, w, count;
+    uint8_t start;                          /* FA or FB that came with no clock, and no stop since; 0 = none */
+    uint8_t start_new;                      /* ... and render has not acted on it yet */
+} clk;
+
+static uint32_t mq[64];                     /* events render hands to the main loop */
+static volatile uint8_t mq_w, mq_r;
+
+static bool midi_pop(uint8_t ev[4]) {
+    if (mq_r == mq_w) return false;
+    uint32_t e = mq[mq_r];
+    mq_r = (uint8_t)((mq_r + 1) % 64);
+    ev[0] = (uint8_t)e;
+    ev[1] = (uint8_t)(e >> 8);
+    ev[2] = (uint8_t)(e >> 16);
+    ev[3] = (uint8_t)(e >> 24);
+    return true;
+}
+
+static void clk_rewind(void) {              /* the next step that plays is step 1 */
+    step_index = STEPS - 1;
+    clk.count = 0;
+    clk_ticks = 0;
+    ext_step_due = ext_arp_due = 0;
+}
+
+/* The clock has arrived. The sequencer stops and waits for a start, unless the start came just before. */
+static void clk_follow(uint32_t now) {
+    ext = 1;
+    clk.n = clk.count = 0;
+    clk_ticks = 0;
+    ext_step_due = ext_arp_due = 0;
+    if (clk.start && now - clk.start_at < START_KEEP) {
+        if (clk.start == 0xFA) clk_rewind();
+        stop_pending = 1;
+        transport = 1;
+    } else if (transport) {
+        transport = 0;
+        stop_pending = 1;
+    }
+    clk.start = 0;
+    clk.start_new = 0;
+}
+
+/* One tick, 24 a beat: a sixteenth step every 6. The step length is measured over the last
+ * beat of ticks; once a whole beat is in, the measure is smoothed too, because a tick's time is
+ * that of the 2 ms block that read it. */
+static void clk_tick(uint32_t now) {
+    clk.last = now;
+    clk.at[clk.w] = now;
+    clk.w = (clk.w + 1) % CLK_TICKS;
+    if (clk.n < CLK_TICKS) clk.n++;
+    if (clk.n >= 2) {
+        float st = (float)(now - clk.at[(clk.w + CLK_TICKS - clk.n) % CLK_TICKS]) * 6.0f / (float)(clk.n - 1);
+        st = st < 1600.0f ? 1600.0f : st > 16000.0f ? 16000.0f : st;                    /* 300 to 30 BPM */
+        float sm = clk.n < CLK_TICKS ? st : ext_step_samples + (st - ext_step_samples) * 0.1f;
+        ext_step_samples = sm;
+        ext_bpm = (uint32_t)((float)(JT_SAMPLE_RATE * 15u) / sm + 0.5f);
+    }
+    if (clk.count == 0) ext_step_due++;
+    if (clk_ticks % ARP_TICKS[g_arp_rate & 3] == 0) ext_arp_due++;
+    clk_ticks++;
+    clk.count = (clk.count + 1) % 6;
+}
+
+/* One event out of the MIDI queue: clock bytes act here, everything else waits for the main loop. */
+static void clk_event(const uint8_t ev[4], uint32_t now) {
+    int kind = ev[0] & 0x0F;
+    uint8_t st = ev[1];
+    if (kind == 0xF) {
+        if (st == 0xF8) {
+            if (!ext) clk_follow(now);
+            clk_tick(now);
+        } else if (st == 0xFA || st == 0xFB) {      /* start: the first step, at the next tick. continue: from where it stopped */
+            if (!ext) {                             /* no clock yet: render waits START_WAIT for one */
+                clk.start = st;
+                clk.start_at = now;
+                clk.start_new = 1;
+            } else {
+                clk.last = now;
+                if (st == 0xFA) clk_rewind();
+                stop_pending = 1;                   /* a note still sounding from before ends */
+                transport = 1;
+            }
+        } else if (st == 0xFC) {
+            clk.start = 0;
+            clk.start_new = 0;
+            if (transport) {
+                transport = 0;
+                stop_pending = 1;
+            }
+        }
+        if (st >= 0xF8) return;                     /* other real-time bytes (active sensing) are not for the main loop */
+    }
+    if (st == 0xF2 && (kind == 2 || kind == 3 || kind == 0xF)) {    /* song position in sixteenths: the next tick plays it */
+        if (ext) {
+            uint32_t pos = (uint32_t)(ev[2] | ev[3] << 7);
+            step_index = (pos + STEPS - 1) & (STEPS - 1);
+            clk.count = 0;
+            clk_ticks = pos * 6;
+            ext_step_due = ext_arp_due = 0;
+        }
+        return;
+    }
+    uint8_t next = (uint8_t)((mq_w + 1) % 64);
+    if (next != mq_r) {
+        mq[mq_w] = (uint32_t)ev[0] | (uint32_t)ev[1] << 8 | (uint32_t)ev[2] << 16 | (uint32_t)ev[3] << 24;
+        mq_w = next;
+    }
+}
 static volatile int32_t sequence_midi_note = -1;
 static volatile uint32_t playing_step;
 static volatile float filter_envelope;
@@ -448,7 +581,7 @@ static volatile uint32_t mod_wheel;
 static volatile uint32_t channel_pressure;
 static uint32_t voice_age;
 /* Playing settings that belong to you and not to a preset. They live in the setup record. */
-static uint8_t g_scale, g_root, g_chord, g_arp, g_arp_rate = 1, g_arp_oct;     /* the rate starts at 1/16 */
+static uint8_t g_scale, g_root, g_chord, g_arp, g_arp_oct;
 static volatile uint16_t arp_mask;      /* the touch keys the arpeggiator plays: held, or latched */
 static uint32_t midi_down[4], midi_latched[4];      /* notes held on USB MIDI (any channel), and the ones latch keeps; one bit a note */
 static volatile uint32_t midi_arp[4];   /* what the arpeggiator plays from USB MIDI: both of the above */
@@ -1157,7 +1290,6 @@ static RAMFN void effects_block(int16_t *out, const float *mixbuf, int n) {
 }
 
 static void render(int16_t *out, int n) {
-    static uint32_t sample_in_step, step_index = STEPS - 1;
     static uint32_t sequence_note_active;
 
     const uint32_t t_start = cycle_count();
@@ -1187,12 +1319,33 @@ static void render(int16_t *out, int n) {
         }
     }
 
+    {
+        uint8_t ev[4];
+        const uint32_t now = audio_samples;
+        while (jt_midi_get(ev)) clk_event(ev, now);
+        if (ext && now - clk.last > CLK_GONE) {                 /* the clock stopped: so does the sequencer */
+            ext = 0;
+            clk.n = 0;
+            if (transport) {
+                transport = 0;
+                stop_pending = 1;
+            }
+        }
+        if (!ext && clk.start_new && now - clk.start_at >= START_WAIT) {      /* a start and no clock: the panel's tempo */
+            clk.start_new = 0;
+            if (clk.start == 0xFA) start_pending = 1;
+            transport = 1;
+            clk.start = 0;
+        }
+    }
     audio_samples += (uint32_t)n;
-    uint32_t step_samples = (uint32_t)(JT_SAMPLE_RATE * 15u) / tempo;
+    const uint32_t tempo_now = ext ? ext_bpm : tempo;
+    uint32_t step_samples = ext ? (uint32_t)ext_step_samples : (uint32_t)(JT_SAMPLE_RATE * 15u) / tempo;
     if (step_samples < 1) step_samples = 1;
     uint32_t arp_step = step_samples * ARP_NUM[g_arp_rate & 3] / ARP_DEN[g_arp_rate & 3];
     if (arp_step < 2) arp_step = 2;
     uint32_t arp_gate = arp_step * 6u / 10u;
+    const uint32_t arp_fire = ext ? 0x7FFFFFFFu : arp_step;      /* under a clock only a tick starts a note */
 
     float detune = (float)patch.detune * 0.000076f;
     float sub_gain = (float)patch.sub * 0.0032f;
@@ -1243,7 +1396,7 @@ static void render(int16_t *out, int n) {
     if (gate_depth > 0.0f) {
         /* sixteenths of the tempo: tempo / 15 a second. A fixed rhythm; the steps that are off
          * drop to 1 - depth, and the gain glides there in about 3 ms so nothing clicks. */
-        gate_pos += (float)tempo * (1.0f / 15.0f) * block_s;
+        gate_pos += (float)tempo_now * (1.0f / 15.0f) * block_s;
         if (gate_pos >= 16.0f) gate_pos -= 16.0f;
         gate_target = (GATE_PATTERN >> (int)gate_pos) & 1 ? 1.0f : 1.0f - gate_depth;
     } else {
@@ -1294,7 +1447,7 @@ static void render(int16_t *out, int n) {
         ap_x[0] = ap_x[1] = ap_x[2] = ap_x[3] = ap_y[0] = ap_y[1] = ap_y[2] = ap_y[3] = ph_last = 0.0f;
     }
     if (trem_depth > 0.0f) {
-        trem_phase += (float)tempo * (1.0f / 30.0f) * block_s;              /* eighth notes */
+        trem_phase += (float)tempo_now * (1.0f / 30.0f) * block_s;              /* eighth notes */
         if (trem_phase >= 1.0f) trem_phase -= 1.0f;
         float target = 1.0f - trem_depth * (0.5f + 0.5f * jt_sin(trem_phase));
         trem_step = (target - trem_g) * (1.0f / (float)n);
@@ -1330,22 +1483,44 @@ static void render(int16_t *out, int n) {
         }
         if (start_pending) {
             sequence_note_off();
-            sample_in_step = 0;
+            sequence_note_active = 0;
             start_pending = 0;
-            step_index = 0;
-            playing_step = step_index;
-            start_step((int)step_index);
-            sequence_note_active = (uint32_t)step_active((int)step_index);
-        } else if (transport && ++sample_in_step >= step_samples) {
+            if (ext) {
+                step_index = STEPS - 1;             /* under a clock the next sixteenth tick plays step 1 */
+            } else {
+                sample_in_step = 0;
+                step_index = 0;
+                playing_step = step_index;
+                start_step((int)step_index);
+                sequence_note_active = (uint32_t)step_active((int)step_index);
+            }
+        } else if (!ext && transport && ++sample_in_step >= step_samples) {
             sample_in_step -= step_samples;
             step_index = (step_index + 1) & (STEPS - 1);
             playing_step = step_index;
             start_step((int)step_index);
             sequence_note_active = (uint32_t)step_active((int)step_index);
         }
+        if (ext) {
+            sample_in_step++;                       /* the note's length counts from the tick */
+            if (ext_step_due) {
+                ext_step_due--;
+                sample_in_step = 0;
+                if (transport) {
+                    step_index = (step_index + 1) & (STEPS - 1);
+                    playing_step = step_index;
+                    start_step((int)step_index);
+                    sequence_note_active = (uint32_t)step_active((int)step_index);
+                }
+            }
+            if (ext_arp_due) {                      /* the arpeggiator plays on the ticks, not on a count of its own */
+                ext_arp_due--;
+                arp_count = arp_fire;
+            }
+        }
 
         if (g_arp && arp_any) {
-            if (++arp_count >= arp_step) {
+            if (++arp_count >= arp_fire) {
                 arp_count = 0;
                 arp_release();
                 arp_start();
@@ -1354,7 +1529,7 @@ static void render(int16_t *out, int n) {
             }
         } else {
             arp_release();
-            arp_count = arp_step;           /* the first note of the next gesture starts at once */
+            arp_count = ext ? 0 : arp_step;  /* the first note of the next gesture starts at once; under a clock, on a tick */
             arp_fresh = 1;
         }
 
@@ -1672,8 +1847,8 @@ static void draw_play(int preset, int octave, int latch, uint16_t lit) {
 
 static void draw_seq(int selected, int bpm, int preset) {
     char line[17];
-    char *d = put(line, transport ? "SEQ RUN " : "SEQ STOP ");
-    d = put3(d, bpm);
+    char *d = put(line, ext ? (transport ? "EXT RUN " : "EXT STOP ") : transport ? "SEQ RUN " : "SEQ STOP ");
+    d = put3(d, ext ? (int)ext_bpm : bpm);
     put(d, "BPM");
     jt_oled_clear();
     jt_oled_text(0, 0, line);
@@ -2534,7 +2709,7 @@ int main(void) {
             }
         }
 
-        while (jt_midi_get(event)) {
+        while (midi_pop(event)) {
             int kind = event[0] & 0x0F;
             int note = event[2];
             int owner = 32 + note;

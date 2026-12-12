@@ -9,6 +9,7 @@ and compares. Runs in real time for about five seconds.
 from __future__ import annotations
 
 import ctypes
+import itertools
 import sys
 import time
 from pathlib import Path
@@ -171,6 +172,152 @@ def main() -> None:
     check(not note_ons(), "the arpeggio stops when the notes are let go")
     cc(57, 0)
     run(300)
+    dumps()
+
+    # ---- MIDI clock: what a DAW sends. Time here is counted in blocks, not seconds. ----
+    block = panel.BLOCK
+    clock = {"at": 0, "next": 0.0, "blocks": 0}
+
+    def play(n: int, bpm: float | None = None) -> list[tuple[int, int]]:
+        """Render n blocks with a clock of `bpm` (none: no ticks); (block, note) for each note sent."""
+        got: list[tuple[int, int]] = []
+        for _ in range(n):
+            if bpm:
+                every = 32000 * 60 / (bpm * 24)
+                while clock["next"] <= clock["at"]:
+                    dll.jt_host_midi(0xF8, 0, 0)
+                    clock["next"] += every
+            else:
+                clock["next"] = clock["at"]
+            dll.jt_host_audio(audio, block)
+            clock["at"] += block
+            clock["blocks"] += 1
+            got += [(clock["blocks"], x) for x in note_ons()]
+        return got
+
+    def gaps(notes: list[tuple[int, int]]) -> list[float]:
+        return [(b - a) * block for (a, _), (b, _) in itertools.pairwise(notes)]
+
+    cc(57, 0)
+    cc(60, 0)  # the panel's own tempo: 60 BPM, a step every 8000 samples
+    for i in range(16):
+        cc(70 + i, 14 + i)  # step i plays the note i + 1 above the first
+    cc(61, 0)
+    play(100)
+    note_ons()
+
+    play(3)
+    dll.jt_host_midi(0xFA, 0, 0)  # start, before any clock: the first tick takes it
+    seq = play(1100, 120)
+    steps = gaps(seq)
+    check(
+        len(seq) >= 15,
+        f"a start and a 120 BPM clock play the sequence ({len(seq)} steps in 2.2 s)",
+    )
+    check(
+        abs(sum(steps) / len(steps) - 4000) < block,
+        f"the steps follow the clock, not the panel's 60 BPM (average {sum(steps) / len(steps):.0f} samples, 4000 expected)",
+    )
+    # The notes are sent out by the main loop, a few blocks after the audio plays them, so this
+    # spread is wider than the sound's own (the audio steps land within half a block of the ticks).
+    check(
+        max(steps) - min(steps) <= 10 * block,
+        f"the steps are even (spread {max(steps) - min(steps):.0f} samples)",
+    )
+    pitches = [n for _, n in seq]
+    check(
+        all((b - a) % 16 == 1 or b - a == -15 for a, b in itertools.pairwise(pitches)),
+        "the clock starts at step 1 and plays the steps in order",
+    )
+
+    seq = play(1500, 90)
+    steps = gaps(seq[-12:])
+    check(
+        abs(sum(steps) / len(steps) - 5333.3) < block,
+        f"a slower clock slows the steps (average {sum(steps) / len(steps):.0f} samples at 90 BPM, 5333 expected)",
+    )
+
+    dll.jt_host_midi(0xFC, 0, 0)
+    play(8, 90)
+    note_ons()
+    check(not play(500, 90), "stop (FC) ends the sequence while the clock keeps coming")
+    last = pitches[-1]
+    dll.jt_host_midi(0xF2, 5, 0)  # song position: sixteenth 5
+    dll.jt_host_midi(0xFB, 0, 0)  # continue
+    seq = play(500, 120)
+    check(
+        len(seq) >= 2
+        and (seq[0][1] - last) % 16
+        in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),
+        "continue (FB) after a song position (F2) plays again",
+    )
+    base = pitches[0]
+    check(
+        seq[0][1] == base + 5,
+        f"the first step after position 5 is step 6 (note {seq[0][1]}, {base + 5} expected)",
+    )
+
+    seq = play(600)  # the clock stops
+    check(len(seq) <= 1, "half a second without a tick stops the sequencer")
+    cc(61, 127)
+    seq = play(1200)
+    steps = gaps(seq)
+    check(
+        len(seq) >= 5 and abs(sum(steps) / len(steps) - 8000) < 2 * block,
+        f"the panel's own tempo comes back after the clock ({len(seq)} steps, average {sum(steps) / max(len(steps), 1):.0f} samples, 8000 expected)",
+    )
+    cc(61, 0)
+    play(100)
+    note_ons()
+
+    dll.jt_host_midi(
+        0xFA, 0, 0
+    )  # a start and no clock: the sequencer plays at the panel's tempo
+    seq = play(1200)
+    dll.jt_host_midi(0xFC, 0, 0)
+    play(50)
+    note_ons()
+    check(
+        len(seq) >= 3,
+        f"a start with no clock plays at the panel's tempo ({len(seq)} steps in 2.4 s)",
+    )
+    check(not play(400), "stop (FC) ends it")
+
+    cc(57, 1)  # the arpeggiator on the clock: the notes land on the steps
+    play(20)
+    note_ons()
+    dll.jt_host_midi(0x90, 60, 100)
+    play(10, 120)
+    got = play(1100, 120)
+    st = gaps(got)
+    check(
+        len(got) >= 14 and abs(sum(st) / len(st) - 4000) < block,
+        f"the arpeggio at 1/16 plays one note a step ({len(got)} notes, average {sum(st) / len(st):.0f} samples, 4000 expected)",
+    )
+    cc(58, 0)  # 1/8: every second step
+    play(30, 120)
+    note_ons()
+    got = play(1600, 120)
+    st = gaps(got)
+    check(
+        len(got) >= 8 and abs(sum(st) / len(st) - 8000) < block,
+        f"the arpeggio at 1/8 plays every second step (average {sum(st) / len(st):.0f} samples, 8000 expected)",
+    )
+    for rate, every, name in [(2, 2000, "1/32"), (3, 8000 / 3, "the 1/16 triplet")]:
+        cc(58, rate)
+        play(30, 120)
+        note_ons()
+        got = play(1000, 120)
+        st = gaps(got)
+        check(
+            len(got) >= 12 and abs(sum(st) / len(st) - every) < block,
+            f"the arpeggio at {name} plays on the ticks (average {sum(st) / len(st):.0f} samples, {every:.0f} expected)",
+        )
+    dll.jt_host_midi(0x80, 60, 0)
+    play(100)
+    cc(58, 1)
+    cc(57, 0)
+    play(100)
     dumps()
 
     cc(100, 1)

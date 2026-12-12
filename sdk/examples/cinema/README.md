@@ -275,9 +275,31 @@ and AMP keep their sound functions on this page. The sequence and tempo are kept
 ## MIDI
 
 USB MIDI in: notes with velocity (lower velocity darkens the filter and lowers the level),
-program change 0 to 95 selects a preset, CC 1 opens the filter and adds vibrato, channel and
+program change 0 to 111 selects a preset, CC 1 opens the filter and adds vibrato, channel and
 poly aftertouch do the same. Notes played on the touch keys go out as USB MIDI. CC 20 to 100 belong
 to the browser editor (see [Editor in the browser](#editor-in-the-browser)).
+
+### MIDI clock
+
+Cinema follows a MIDI clock from a DAW or a drum machine, over USB or on the JT-4000M's MIDI
+socket. While ticks (24 a beat) arrive:
+
+- the sequencer plays one step on every sixth tick, and the SEQ page reads `EXT RUN` or `EXT STOP` with the tempo it measures;
+- **start** (FA) plays the sequence from step 1 on the next step tick, **continue** (FB) goes on from where it stopped, **stop** (FC) stops it, and a **song position** (F2) before a continue picks the step it starts from;
+- the arpeggiator plays its notes on the ticks, at 1/8, 1/16, 1/32 or the 1/16 triplet;
+- the tremolo and the rhythmic gate run at the measured tempo;
+- ARP tap on the SEQ page still runs and stops the sequence, and a start made there waits for the next step tick.
+
+When the clock starts after the sequencer was already running, the sequencer stops, unless a
+start came within two seconds before it. Half a second without a tick returns the tempo to the
+panel and stops the sequencer. A start, continue or stop with no clock at all works at the
+panel's tempo. The tempo you set on the panel is not changed by a clock.
+
+The clock is read in the audio interrupt, so a busy main loop (a save, the display) does not make it
+drift; the other MIDI goes on to the main loop in a small ring. The method and its timing
+constants are from the acid example of the upstream jt4000-sdk by Helge Sverre (MIT).
+`just check-remote` runs a simulated DAW against it: steps at 120 and 90 BPM, start, stop, continue,
+song position, a lost clock and the arpeggiator on four rates.
 
 ## Editor in the browser
 
