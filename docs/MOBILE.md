@@ -55,7 +55,7 @@ the USB-C port. Not an App Store app: you sign it yourself and put it on your ow
 - `ios/App/AppDelegate.swift` is the app: the web view, the dialogs the page uses (`confirm`), the Export
   buttons (a download goes to the share sheet) and sound that plays with the silent switch on.
 - `ios/build.sh` packs it all as an unsigned `.ipa`; `ios/MacHarness` runs the same bridge and server in a
-  Mac window.
+  Mac window and takes pictures of the screens.
 
 **Build it.** Xcode is not needed on your own Mac: the workflow `.github/workflows/ios.yml` builds the
 `.ipa` on a GitHub Mac (Actions tab, "Run workflow", then download the artifact). With Xcode installed,
@@ -66,6 +66,18 @@ Sideloadly (they replace the bundle id with one of yours). On the iPhone, switch
 (Settings, Privacy and Security). With a free Apple ID the app stops working after seven days and has to be
 signed again; AltStore can do that by itself while the phone and the Mac are on the same wifi. A paid
 developer account lasts a year.
+
+## Looking at the layout without a phone
+
+`just ios-harness --shots DIR --size 402x874 --insets 62,34,0,0` draws the four screens and the preset list with
+WebKit, the engine of the phone, at a phone's size, and writes `DIR/patch.png`, `play.png`, `seq.png`, `inv.png` and
+`presets.png`. A Mac has no notch and no finger, so the program tells the page what a phone would: the safe-area
+insets (top, bottom, left, right) and a coarse pointer. Sizes to look at: 402x874 with 62,34,0,0 (iPhone 16 Pro
+upright), 874x402 with 0,21,62,62 (on its side), 375x667 with 20,0,0,0 (a small iPhone) and 820x800 with 24,20,0,0
+(an iPad). The picture is as tall as the screen of the Mac allows, so a very tall size comes out shorter.
+
+Chromium draws some of it differently (the sequencer header of 16 steps with note names overlapped in WebKit and not
+in Chromium), so this is the better check than the browser pane.
 
 ## Tested, and not
 

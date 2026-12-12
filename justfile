@@ -67,7 +67,7 @@ ios-test:
     swiftc -parse-as-library -o build/ios-test/parser_test ios/Shared/MIDIStreamParser.swift ios/Tests/parser_test.swift
     build/ios-test/parser_test
 
-# Try the iPhone app's Web MIDI bridge on this Mac, with the real synth (add `--selftest` for a check without a window, `--click-sim` to try the simulator)
+# Try the iPhone app's Web MIDI bridge on this Mac, with the real synth (add `--selftest` for a check without a window, `--click-sim` to try the simulator, `--shots DIR --size WxH --insets t,b,l,r` for pictures of the screens at a phone's size)
 [group('preview')]
 ios-harness *args:
     mkdir -p build/ios-test

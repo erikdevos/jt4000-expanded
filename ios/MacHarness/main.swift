@@ -2,6 +2,9 @@
  *
  *   just ios-harness                 opens the editor in a window that has the bridge
  *   just ios-harness -- --selftest   no window: connects, reads the synth, starts the simulator, prints, exits
+ *   just ios-harness --shots DIR --size 402x874 --insets 62,34,0,0
+ *                                    pictures of the four screens as WebKit draws them at a phone's size, with
+ *                                    the notch insets and touch sizes a phone has (a Mac has neither)
  *
  * The editor is served by the same LocalServer the phone app uses, from the editor folder (or the folder
  * after --dir), so this exercises the same path: server, secure context, bridge. --url loads another page
@@ -16,6 +19,12 @@ final class Harness: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     var web: WKWebView!
     let selftest = CommandLine.arguments.contains("--selftest")
     let clickSim = CommandLine.arguments.contains("--click-sim")
+    var shotsDir: String? { value(after: "--shots") }
+    func value(after flag: String) -> String? {
+        let a = CommandLine.arguments
+        if let i = a.firstIndex(of: flag), i + 1 < a.count { return a[i + 1] }
+        return nil
+    }
     var url: URL?
     var server: LocalServer?
 
@@ -41,17 +50,21 @@ final class Harness: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         }
         bridge.onLog = { print("page: \($0)") }
         bridge.install(in: config, polyfill: polyfill)
-        web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 800), configuration: config)
+        var size = NSSize(width: 1280, height: 800)
+        if let v = value(after: "--size")?.split(separator: "x"), v.count == 2, let w = Double(v[0]), let h = Double(v[1]) {
+            size = NSSize(width: w, height: h)
+        }
+        web = WKWebView(frame: NSRect(origin: .zero, size: size), configuration: config)
         web.navigationDelegate = self
         bridge.webView = web
-        if !selftest || clickSim {
+        if !selftest || clickSim || shotsDir != nil {
             let w = NSWindow(contentRect: web.frame, styleMask: [.titled, .closable, .resizable, .miniaturizable],
                              backing: .buffered, defer: false)
             w.title = "JT-4000 Editor (bridge test)"
             w.contentView = web
             w.makeKeyAndOrderFront(nil)
             window = w
-            if clickSim { w.alphaValue = 0.01; w.styleMask = [.borderless]; w.setFrameOrigin(NSPoint(x: 0, y: 0)) }
+            if clickSim || shotsDir != nil { w.alphaValue = 0.01; w.styleMask = [.borderless]; w.setFrameOrigin(NSPoint(x: 0, y: 0)) }
             NSApp.activate(ignoringOtherApps: true)
         }
         web.load(URLRequest(url: url!))
@@ -59,6 +72,7 @@ final class Harness: NSObject, NSApplicationDelegate, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if clickSim { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.clickSimulatorButton() }; return }
+        if let dir = shotsDir { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.shoot(dir) }; return }
         guard selftest else { return }
         // press Connect the way a person would, then give the synth a moment to answer the dump request
         webView.evaluateJavaScript("typeof navigator.requestMIDIAccess") { [self] r, _ in
@@ -134,6 +148,44 @@ final class Harness: NSObject, NSApplicationDelegate, WKNavigationDelegate {
             exit(0)
         }
     }
+    /// Pictures of each screen. The page is told what a phone would tell it: the safe-area insets (a Mac has none)
+    /// and that the pointer is coarse (a finger), by rewriting those two things in its style sheets.
+    func shoot(_ dir: String) {
+        let insets = (value(after: "--insets") ?? "0,0,0,0").split(separator: ",").map { String($0) }
+        let t = insets.count == 4 ? insets : ["0", "0", "0", "0"]
+        let shim = """
+        document.querySelectorAll('style').forEach(s => { s.textContent = s.textContent
+          .replace(/env\\(safe-area-inset-top, 0px\\)/g, '\(t[0])px').replace(/env\\(safe-area-inset-bottom, 0px\\)/g, '\(t[1])px')
+          .replace(/env\\(safe-area-inset-left, 0px\\)/g, '\(t[2])px').replace(/env\\(safe-area-inset-right, 0px\\)/g, '\(t[3])px')
+          .replace(/\\(pointer: coarse\\)/g, '(min-width: 0px)'); });
+        window.__go = i => document.querySelectorAll('.rail button')[i].click();
+        [innerWidth, innerHeight].join('x')
+        """
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        web.evaluateJavaScript(shim) { [self] r, e in
+            print("page size \(r ?? "?") \(e.map { "error: \($0)" } ?? "")")
+            let names = ["patch", "play", "seq", "inv", "presets"]
+            func next(_ i: Int) {
+                if i == names.count { exit(0) }
+                let action = i < 4 ? "window.__go(\(i))" : "document.querySelector('#openPresets').click()"
+                web.evaluateJavaScript("\(action); 0") { _, _ in
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                        self.web.takeSnapshot(with: nil) { image, _ in
+                            if let image, let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+                               let png = rep.representation(using: .png, properties: [:]) {
+                                let path = "\(dir)/\(names[i]).png"
+                                try? png.write(to: URL(fileURLWithPath: path))
+                                print("wrote \(path)")
+                            }
+                            next(i + 1)
+                        }
+                    }
+                }
+            }
+            next(0)
+        }
+    }
+
     /// A real mouse click on the Simulator button, so the page gets the user gesture a phone tap would give.
     func clickSimulatorButton() {
         web.evaluateJavaScript("(() => { const r = document.querySelector('#simBtn').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()") { [self] r, _ in

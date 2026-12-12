@@ -221,7 +221,9 @@ hr { border: none; border-top: 1px solid var(--line); margin: 12px 0; }
 #dock.sim { grid-template-columns: minmax(0, 1fr) auto; }
 .dkbar { display: flex; align-items: center; gap: 10px; margin-bottom: 5px; font-size: 11px; color: var(--muted); }
 .dkbar h2 { margin: 0; }
-.dkbar .seg { width: 150px; }
+.dktoggle { display: none; }
+.dkbar .seg { width: auto; min-width: 150px; }
+.dkbar .seg button { white-space: nowrap; }
 .dkbar output { font-family: var(--mono); min-width: 64px; text-align: center; }
 .dkbar .held { margin: 0 0 0 auto; min-height: 0; }
 #piano { position: relative; height: 46px; user-select: none; touch-action: none; }
@@ -359,13 +361,15 @@ button, select, summary, .tab { touch-action: manipulation; }
   .app > .rail { grid-column: 1; grid-row: 4; flex-direction: row; justify-content: space-between; gap: 6px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)); border-right: none; border-top: 1px solid var(--line); }
   .tab { flex: 1; width: auto; height: 46px; padding-top: 19px; font-size: 11px; }
   .tab::before { top: 9px; }
-  .brand { font-size: 13px; }
+  .brand { font-size: 13px; order: 0; }
+  .brand b { display: none; }                   /* "JT-4000" is enough here; the tooltip has the full name */
+  .app > header .spacer { display: none; }
+  .status { order: 1; }
+  .conn { order: 2; flex: 0 0 auto; margin-left: auto; }
+  .conn .btn { flex: none; }
   .pager { order: 3; flex: 1 1 100%; max-width: none; }
   .now { flex: 1; min-width: 0; }
   .now .more, .now .fam { display: none; }
-  .conn { order: 4; flex: 1 1 100%; }
-  .conn select { flex: 1; max-width: none; min-width: 0; }
-  .conn .btn { flex: none; }
   .status { font-size: 11px; }
   input, select, textarea { font-size: 16px; }
   .view { padding: 10px 10px 14px; }
@@ -373,21 +377,12 @@ button, select, summary, .tab { touch-action: manipulation; }
   .pt .sec { border-right: none; padding: 8px 10px 12px; }
   .pt .sec:last-child { border-bottom: none; }
   .pbar { gap: 6px; }
-  .pbar:not(.open) .xtra { display: none; }
-  .pbar .morebtn { display: inline-block; margin-left: auto; }
   .pbar input[type=text] { flex: 1; min-width: 120px; width: auto; }
   .pbar select { flex: 1; max-width: none; }
   .pbar .gap, .pbar .spacer { display: none; }
   .pt .ctl.segctl { flex-direction: column; align-items: stretch; gap: 4px; }
   .pt .ctl.segctl .lab { width: auto; }
   .srow { padding: 6px 8px; }
-  /* the roll comes right after the transport row; the tools follow it */
-  #view-seq:not([hidden]) { display: flex; flex-direction: column; }
-  .sbar { display: contents; }
-  .sbar > .srow { order: 2; margin-bottom: 8px; }
-  .sbar > .srow:first-child { order: 0; }
-  .rollwrap { order: 1; margin-bottom: 8px; }
-  .rollnote { order: 3; }
   .srow input[type=text] { width: 100%; }
   .tempo { flex: 1 1 100%; }
   .tempo input[type=range] { flex: 1; width: auto; }
@@ -430,6 +425,30 @@ button, select, summary, .tab { touch-action: manipulation; }
   #piano { height: 44px; } .wk { height: 44px; } .bk { height: 26px; }
   .help { display: none; }
 }
+/* what a phone upright and a phone on its side have in common: little room, so what is rare folds away */
+@media (max-width: 699px), (max-height: 520px) and (orientation: landscape) {
+  /* library bar: the picker, Load and Save to synth stay; the rest is behind More */
+  .pbar:not(.open) .xtra { display: none; }
+  .pbar .morebtn { display: inline-block; margin-left: auto; }
+  /* sequencer: the roll comes right after the transport row; the tools follow it */
+  #view-seq:not([hidden]) { display: flex; flex-direction: column; }
+  .sbar { display: contents; }
+  .sbar > .srow { order: 2; margin-bottom: 8px; }
+  .sbar > .srow:first-child { order: 0; }
+  .rollwrap { order: 1; margin-bottom: 8px; }
+  .rollnote { order: 3; }
+  .sync .lbl, #syncBadge { display: none; }
+  .sync .btn { padding-left: 9px; padding-right: 9px; }
+  .tempo { flex: 1 1 140px; min-width: 0; }
+  .tempo input[type=range] { flex: 1 1 60px; min-width: 60px; width: auto; }
+  .tempo output { min-width: 56px; }
+  .conn select { display: none; }               /* the synth's port is picked by itself; Simulator is its own button */
+  /* keys: folded to one thin bar until they are asked for */
+  .dktoggle { display: inline-block; margin-left: auto; }
+  #dock.collapsed #piano, #dock.collapsed #simBox, #dock.collapsed .dkbar > :not(h2):not(.dktoggle) { display: none; }
+  #dock.collapsed .dkbar { margin-bottom: 0; }
+  .dkbar .seg button { white-space: nowrap; }
+}
 
 </style>
 </head>
@@ -470,18 +489,18 @@ button, select, summary, .tab { touch-action: manipulation; }
         <span class="lbl">LIBRARY</span>
         <select id="plSel" aria-label="Saved patches"></select>
         <button class="btn sm" id="plLoad" title="Load the patch into the current preset slot of the synth or simulator. Use Save to synth to keep it there.">Load</button>
-        <button class="btn sm danger" id="plDel">Delete</button>
+        <button class="btn sm danger xtra" id="plDel">Delete</button>
         <span class="gap"></span>
-        <input type="text" id="plName" placeholder="Name this patch" aria-label="Name of the patch" maxlength="40">
-        <button class="btn sm" id="plSave" title="Keep the patch as it is now, in this browser">Save</button>
+        <input type="text" class="xtra" id="plName" placeholder="Name this patch" aria-label="Name of the patch" maxlength="40">
+        <button class="btn sm xtra" id="plSave" title="Keep the patch as it is now, in this browser">Save</button>
         <button class="btn sm xtra" id="plExport" title="Save the whole library as a file, as a backup">Export all</button>
         <button class="btn sm xtra" id="plImport" title="Add the patches of a library file">Import all</button>
         <input type="file" id="plFile" accept=".json,application/json" hidden>
         <span class="hint" id="plNote"></span>
         <span class="spacer"></span>
         <button class="btn sm" id="btnSave" title="Save this preset's tweaks in the synth (kept after power-off)">Save to synth</button>
-        <button class="btn sm" id="btnReload" title="Load the preset again: saved or factory values">Reload</button>
-        <button class="btn sm danger" id="btnFactory" title="Erase this preset's saved tweaks and go back to the factory values">Reset</button>
+        <button class="btn sm xtra" id="btnReload" title="Load the preset again: saved or factory values">Reload</button>
+        <button class="btn sm danger xtra" id="btnFactory" title="Erase this preset's saved tweaks and go back to the factory values">Reset</button>
         <button class="btn sm xtra" id="btnExport" title="Save this patch as a file">Export</button>
         <button class="btn sm xtra" id="btnImport" title="Load a patch file into the current preset">Import</button>
         <input type="file" id="fileIn" accept=".json,application/json" hidden>
@@ -603,6 +622,7 @@ button, select, summary, .tab { touch-action: manipulation; }
     <div>
       <div class="dkbar">
         <h2>Keys</h2>
+        <button class="btn sm dktoggle" id="dockToggle" aria-expanded="true" aria-controls="piano">Hide keys</button>
         <div class="seg" id="kmode" role="group" aria-label="Keyboard layout"><button data-m="piano" aria-pressed="true" title="A normal keyboard, chromatic. Plays notes on the synth or simulator.">Piano</button><button data-m="synth" aria-pressed="false" title="The synth's 16 touch keys, with scale and chord applied">Synth keys</button></div>
         <button class="btn sm" id="octDown" aria-label="Octave down">-</button><output id="octOut">octave 0</output><button class="btn sm" id="octUp" aria-label="Octave up">+</button>
         <span class="hint" id="keyHint"></span>
@@ -1232,7 +1252,8 @@ function buildPresets() {
   const view = which => { $("#pmBanks").setAttribute("aria-pressed", String(which === "banks")); $("#pmMap").setAttribute("aria-pressed", String(which === "map")); $("#pmBanksView").hidden = which !== "banks"; $("#pmMapView").hidden = which !== "map"; };
   $("#pmBanks").onclick = () => view("banks"); $("#pmMap").onclick = () => view("map");
 }
-function openPresets() { lastFocus = document.activeElement; $("#presetModal").hidden = false; markPresetTile(); const cur = $(".tile[aria-current=true]"); $("#search").focus(); if (cur) cur.scrollIntoView({ block: "nearest" }); }
+function openPresets() { lastFocus = document.activeElement; $("#presetModal").hidden = false; markPresetTile(); const cur = $(".tile[aria-current=true]"); if (!COARSE) $("#search").focus();      /* on a touch screen the focus would pop up the keyboard over the list */
+  if (cur) cur.scrollIntoView({ block: "nearest" }); }
 function closePresets() { $("#presetModal").hidden = true; if (lastFocus) lastFocus.focus(); }
 function filterPresets() {
   const q = $("#search").value.trim().toLowerCase();
@@ -1490,13 +1511,17 @@ function drawRoll() {
     g.fillStyle = i % 4 === 0 ? "#3a414c" : "#1b2027"; g.fillRect(x, HEAD, 1, ROWS * ROW_H);
     const p = pitchOf(i);
     g.textAlign = "center"; g.fillStyle = i === seq.sel ? "#f79a2c" : "#959ca8";
-    g.fillText(`${i + 1}  ${p === null ? "·" : noteName(60 + p)}`, x + colW / 2, HEAD / 2);
+    g.fillText(colW >= 46 ? `${i + 1}  ${p === null ? "·" : noteName(60 + p)}` : String(i + 1), x + colW / 2, HEAD / 2);
     if (p !== null) {
       const y = HEAD + (HI - p) * ROW_H;
       const grad = g.createLinearGradient(0, y, 0, y + ROW_H); grad.addColorStop(0, "#ffd47a"); grad.addColorStop(1, "#e0901a");
       g.fillStyle = grad; g.beginPath(); g.roundRect(x + 3, y + 1, colW - 6, ROW_H - 2, 3); g.fill();
       if (i === seq.sel) { g.strokeStyle = "#fff"; g.lineWidth = 1.5; g.stroke(); }
     }
+  }
+  if (colW < 46) {          /* too narrow for a note name above every step: the selected step's note goes in the corner */
+    const ps = pitchOf(seq.sel);
+    g.textAlign = "right"; g.fillStyle = "#f79a2c"; g.fillText(ps === null ? "rest" : noteName(60 + ps), KEY_W - 8, HEAD / 2);
   }
   g.fillStyle = "#3a414c"; g.fillRect(KEY_W + 16 * colW, HEAD, 1, ROWS * ROW_H);
   const parts = [...seq.pat.steps].map((c, i) => `step ${i + 1} ${c ? noteName(60 + c - 13) : "rest"}`);
@@ -1764,6 +1789,15 @@ function actions() {
     } catch (err) { toast("Import failed: " + err.message); }
   };
   $("#pbarMore").onclick = e => { const o = $(".pbar").classList.toggle("open"); e.currentTarget.setAttribute("aria-expanded", String(o)); e.currentTarget.textContent = o ? "Less" : "More"; };
+  const compact = matchMedia("(max-width: 699px), (max-height: 520px) and (orientation: landscape)");
+  const applyDock = () => {
+    const collapsed = compact.matches && store.get("jt4000.expanded.dock", "") !== "open";
+    $("#dock").classList.toggle("collapsed", collapsed);
+    const t = $("#dockToggle"); t.setAttribute("aria-expanded", String(!collapsed)); t.textContent = collapsed ? "Show keys" : "Hide keys";
+    if (!collapsed) { buildPiano(); markSynthKeys(); }     /* it was not on screen, so it had no width to build for */
+  };
+  $("#dockToggle").onclick = () => { store.set("jt4000.expanded.dock", $("#dock").classList.contains("collapsed") ? "open" : "closed"); applyDock(); };
+  compact.addEventListener("change", applyDock); applyDock();
   $("#octDown").onclick = () => { S.oct = clamp(S.oct - 1, -2, 2); COARSE ? buildPiano() : drawPiano(); markSynthKeys(); };
   $("#octUp").onclick = () => { S.oct = clamp(S.oct + 1, -2, 2); COARSE ? buildPiano() : drawPiano(); markSynthKeys(); };
   $("#kmode").querySelectorAll("button").forEach(b => b.onclick = () => { S.kmode = b.dataset.m; store.set("jt4000.expanded.keymode", S.kmode); buildPiano(); });
