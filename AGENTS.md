@@ -196,6 +196,8 @@ same code was never flashed).
   (`CN07`, `CS01`) are from its first name, Cinema; keep them, or every saved tweak is lost.
 - `docs/HARDWARE.md`: read before adding a driver for anything the core does not cover yet.
 - `docs/JT-4000M.md`: what is known and unknown about the JT-4000M.
+- The editor is also used on phones and tablets: its CSS has three layouts (see `docs/MOBILE.md`). After a layout change look at 1440 × 900, 768 × 1024, 844 × 390 and 375 × 812.
+- `ios/` holds the iPhone app (the editor in a web view, Web MIDI on CoreMIDI). `just ios-test` checks the byte parser; `just ios-harness --selftest` runs the bridge, the local server and the simulator on this Mac against the real synth. There is no iPhone SDK here (no Xcode): the Swift in `ios/App` is only type-checked, `swiftc -typecheck -parse-as-library -sdk $(xcrun --show-sdk-path) -target arm64-apple-ios16.0-macabi -F <sdk>/System/iOSSupport/System/Library/Frameworks ios/Shared/*.swift ios/App/*.swift`.
 - `editor/index.html` is one file on purpose. `editor/data.js` and `editor/expanded.wasm` are generated
   (`just editor`); never edit them.
 

@@ -1,0 +1,33 @@
+# Builds the iPhone app as an unsigned .ipa on a GitHub Mac. Run it by hand (Actions tab, "Run workflow");
+# the file to download is in the artifacts of the run. You sign it yourself with a sideloading tool
+# (AltStore, Sideloadly) and your own Apple ID: see docs/MOBILE.md.
+#
+# Not run on each push: a Mac minute costs ten times a Linux one on a private repository.
+name: iOS app (unsigned)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: brew install just uv emscripten
+
+      - name: Check the MIDI parser
+        run: just ios-test
+
+      - name: Build the editor as a site (wasm included)
+        run: just site
+
+      - name: Build the app
+        run: ios/build.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JT4000Editor-unsigned-ipa
+          path: build/ios/JT4000Editor-unsigned.ipa
+          if-no-files-found: error

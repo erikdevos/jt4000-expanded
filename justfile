@@ -53,6 +53,43 @@ editor port="8765":
     (open -a "Google Chrome" http://localhost:{{ port }} || open http://localhost:{{ port }}) >/dev/null 2>&1 &
     python3 -m http.server {{ port }} --bind 127.0.0.1 --directory editor
 
+# The editor on your local network, so that a phone on the same wifi can open it (plain http: no simulator sound, MIDI only)
+[group('preview')]
+editor-lan port="8766":
+    {{ uv }} run tools/editor_data.py --release
+    @ip=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null); echo "Open on the phone: http://$ip:{{ port }}   (Ctrl-C stops it; everyone on this network can open the page meanwhile)"
+    python3 -m http.server {{ port }} --bind 0.0.0.0 --directory editor
+
+# Check the MIDI byte parser of the iPhone app (needs only the Swift tools of this Mac)
+[group('preview')]
+ios-test:
+    mkdir -p build/ios-test
+    swiftc -parse-as-library -o build/ios-test/parser_test ios/Shared/MIDIStreamParser.swift ios/Tests/parser_test.swift
+    build/ios-test/parser_test
+
+# Try the iPhone app's Web MIDI bridge on this Mac, with the real synth (add `--selftest` for a check without a window, `--click-sim` to try the simulator)
+[group('preview')]
+ios-harness *args:
+    mkdir -p build/ios-test
+    swiftc -o build/ios-test/harness ios/Shared/MIDIStreamParser.swift ios/Shared/WebMIDIBridge.swift ios/Shared/LocalServer.swift ios/MacHarness/main.swift -framework Cocoa -framework WebKit -framework CoreMIDI -framework Network
+    build/ios-test/harness {{ args }}
+
+# Build the iPhone app as an unsigned .ipa in build/ios (needs Xcode; or run the "iOS app" workflow on GitHub)
+[group('preview')]
+ios-ipa: site
+    ios/build.sh
+
+# The editor as a static site in build/site, for any web host (https is needed on a phone; needs emcc)
+[group('preview')]
+site:
+    @command -v emcc >/dev/null || { echo "error: emcc not found: the site would have no simulator (brew install emscripten)"; exit 1; }
+    {{ uv }} run tools/editor_data.py --release
+    make wasm && cp build/wasm/expanded.wasm editor/expanded.wasm
+    rm -rf build/site && mkdir -p build/site
+    cp -R editor/. build/site/ && rm -f build/site/.gitignore
+    {{ uv }} run tools/editor_data.py
+    @echo "built build/site: $(du -sh build/site | cut -f1)"
+
 # Run the firmware in a window that looks like the synth, with sound
 [group('preview')]
 host app="expanded" *args:
