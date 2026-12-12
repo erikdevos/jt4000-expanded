@@ -16,7 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import panel
 
-DUMP_LEN = 63
+DUMP_LEN = 69
 
 
 def main() -> None:
@@ -71,6 +71,12 @@ def main() -> None:
         (70, 18),
         (71, 0),
         (61, 127),
+        (62, 1),
+        (63, 30),
+        (64, 90),
+        (65, 200),
+        (66, 42),
+        (67, 3),
     ]:
         cc(n, v)
     run(400)
@@ -83,14 +89,54 @@ def main() -> None:
         "a value above the field's range is clamped (CC 41: 200 -> 100)",
     )
     check(m[4 + 9] == 24, "the interval is clamped at 24 (CC 29: 99 -> 24)")
-    check(m[38] == 5 and m[44] == 40, "scale and tempo (minus 60) are set")
-    check(m[45] == 18 and m[46] == 0 and m[61] == 1, "steps and the run state are set")
+    check(m[44] == 5 and m[50] == 40, "scale and tempo (minus 60) are set")
+    check(m[51] == 18 and m[52] == 0 and m[67] == 1, "steps and the run state are set")
+    check(
+        m[4 + 34 : 4 + 39] == bytes([1, 30, 90, 100, 42]),
+        "the five ADSR fields (CC 62 to 66) are set, 200 is clamped to 100",
+    )
+    check(m[4 + 39] == 3, "the voice limit (CC 67) is set")
     check(all(b < 0x80 for b in m[1:-1]), "the dump is 7-bit clean")
 
     cc(61, 0)
     dll.jt_host_midi(0xC0, 59, 0)
     run(400)
     check(dumps()[-1][3] == 59, "program change 59 loads preset 60")
+
+    dll.jt_host_midi(0xC0, 96, 0)
+    run(400)
+    d = dumps()[-1]
+    check(d[3] == 96, "program change 96 loads preset 97, the first of bank 7")
+    check(
+        d[4] == 10 and d[4 + 34 : 4 + 40] == bytes([1, 6, 70, 80, 50, 4]),
+        "preset 97 is a supersaw with a custom envelope and four voices",
+    )
+    dll.jt_host_midi(0xC0, 104, 0)
+    run(400)
+    d = dumps()[-1]
+    check(
+        d[3] == 104 and d[4 + 39] == 1,
+        "preset 105 is an acid line with one voice (mono)",
+    )
+    dll.jt_host_midi(0xC0, 111, 0)
+    run(400)
+    check(dumps()[-1][3] == 111, "program change 111 loads preset 112, the last one")
+    dll.jt_host_midi(0xC0, 112, 0)
+    run(400)
+    check(not dumps(), "program change 112 is out of range and ignored")
+    dll.jt_host_midi(0xC0, 59, 0)
+    run(400)
+    dumps()
+
+    cc(20, 99)
+    cc(67, 99)
+    run(400)
+    d = dumps()[-1]
+    check(
+        d[4] == 10,
+        "a waveform above the last one is clamped (CC 20: 99 -> 10, eleven waveforms)",
+    )
+    check(d[4 + 39] == 8, "the voice limit is clamped to 8 (CC 67: 99 -> 8)")
 
     cc(100, 1)
     run(200)

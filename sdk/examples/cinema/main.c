@@ -27,6 +27,7 @@
  */
 #include "jt4000.h"
 #include "jt_dsp.h"
+#include "wavetables.h"
 
 #define SR ((float)JT_SAMPLE_RATE)
 #define VOICES 8
@@ -35,15 +36,41 @@
 #define ARP_OWNER 1100
 #define KEY_OWNER(k, j) (200 + (j) * 16 + (k))      /* up to four notes per key: a chord */
 #define REST_STEP (-128)
-#define FACTORY 80              /* five banks of 16 factory presets ... */
-#define PRESETS 96              /* ... and a sixth of 16 empty USER slots: SETTINGS + a key picks within a bank */
+/* Seven banks of 16, SETTINGS + a key picks within a bank. Banks 1 to 5 are factory presets, bank 6 is 16 empty USER
+ * slots and bank 7 (supersaw and acid) is factory again. It sits after the USER bank so that nothing saved moves:
+ * the USER slots keep their numbers (81 to 96) and so does the setup record. PRESET[] holds the 96 factory sounds in
+ * order, and table_index() turns a preset number into its place in it. */
+#define FACTORY 96              /* entries of PRESET[]: the 80 of banks 1 to 5 and the 16 of bank 7 */
+#define PRESETS 112
+#define LEGACY_PRESETS 96       /* the presets that the earlier firmware had; the setup record follows them */
+#define USER_FIRST 80
+#define USER_LAST 95
 #define BANK 16
-#define SAVE_TAG JT_TAG('C', 'N', '0', '5')
-#define SAVE_STRIDE 48          /* bytes of EEPROM per preset: 32 of patch + 8 of record header, room to grow */
-#define SETUP_AT (PRESETS * SAVE_STRIDE)    /* one more record after the presets: scale, arp, tempo, sequence */
+#define SAVE_TAG JT_TAG('C', 'N', '0', '7')
+#define SAVE_TAG_V6 JT_TAG('C', 'N', '0', '6')     /* the layout before the voice limit: 39 bytes, still read */
+#define V6_BYTES 39
+#define SAVE_TAG_V5 JT_TAG('C', 'N', '0', '5')     /* the layout before the ADSR fields: 34 bytes, still read */
+#define V5_BYTES 34
+#define SAVE_STRIDE 48          /* bytes of EEPROM per preset: 40 of patch + 8 of record header, no room left */
+#define SETUP_AT (LEGACY_PRESETS * SAVE_STRIDE)     /* one more record after the first 96 presets: scale, arp, tempo, sequence */
 #define SETUP_TAG JT_TAG('C', 'S', '0', '1')
 
-enum { WAVE_SAW, WAVE_SQUARE, WAVE_TRIANGLE, WAVES };
+static inline int is_user(int preset) { return preset >= USER_FIRST && preset <= USER_LAST; }
+static inline int table_index(int preset) { return preset > USER_LAST ? preset - 16 : preset; }   /* not for USER slots */
+
+/* Where a preset's saved tweaks live in the EEPROM. Bank 7 has no room before the setup record, so it follows it. */
+static inline uint16_t save_at(int preset) {
+    return (uint16_t)(preset < LEGACY_PRESETS ? preset * SAVE_STRIDE : SETUP_AT + (preset - LEGACY_PRESETS + 1) * SAVE_STRIDE);
+}
+
+/* The first three keep their numbers, so every saved patch sounds as it did. The rest are shapes from other synths:
+ * a sine (the FM and additive sounds), a narrow pulse (the nasal pulse of mono leads), a trapezoid (a triangle with
+ * flattened tops), an organ (three sine harmonics), a folded sine (the west-coast wavefolder), a rectified sine
+ * (an octave up and hollow), a phase-distortion saw (the idea behind Casio's CZ series) and a supersaw: seven saws
+ * a voice, spread around the note by DETUNE. That is three and a half times the oscillators of any other shape, which
+ * is what the voice limit of the patch (`voices`) is for. */
+enum { WAVE_SAW, WAVE_SQUARE, WAVE_TRIANGLE, WAVE_SINE, WAVE_PULSE, WAVE_TRAP, WAVE_ORGAN, WAVE_FOLD, WAVE_RECT, WAVE_PD, WAVE_SUPER, WAVES };
+static const char *const WAVE_NAME[WAVES] = {"SAW", "SQUARE", "TRIANGLE", "SINE", "PULSE", "TRAPEZ", "ORGAN", "FOLD", "RECT", "PD SAW", "SUPER"};
 enum { ENV_PAD, ENV_LEAD, ENV_PLUCK, ENV_SWELL, ENV_HIT, ENV_ORGAN, ENV_STAB, ENV_BOW, ENVS };
 
 /* What a preset sets and the controls then change. One byte each.
@@ -86,10 +113,29 @@ enum { ENV_PAD, ENV_LEAD, ENV_PLUCK, ENV_SWELL, ENV_HIT, ENV_ORGAN, ENV_STAB, EN
     uint8_t gate;                   /* a rhythmic gate that chops the sound in sixteenths of the tempo */ \
     uint8_t ring;                   /* ring modulation by a sine a little over the last note's pitch: bells and metal */
 
+/* The amplitude envelope. A preset names one of the eight shapes in `env`; these fields let the editor shape it
+ * freely. With ecustom 0 the shape is used as it is. With 1 the four values are used: attack, decay and release on
+ * a log scale from 1 ms (0) to 5 s (100), sustain as a percentage. `time` still stretches attack and release.
+ * Factory presets leave all five at 0, so they sound as before. */
+#define ENV_FIELDS \
+    uint8_t ecustom;                /* 0: the shape in `env`; 1: the four values below */ \
+    uint8_t eatk, edec, esus, erel; /* attack, decay, sustain, release */
+
+/* How many notes can sound at once. 0 is all eight; 1 is a mono synth (the last note wins, a new note while one is
+ * held slides to it and the envelope keeps going, and letting go of it goes back to the note still held), 2 to 7 are
+ * for the shapes that cost a lot: a supersaw with four voices takes about what eight voices of anything else do. */
+#define POLY_FIELDS \
+    uint8_t voices;
+
 typedef struct { CORE_FIELDS } core_t;
 typedef struct { FX_FIELDS } fx_t;
-typedef struct { CORE_FIELDS FX_FIELDS } patch_t;
+typedef struct { ENV_FIELDS } envf_t;
+typedef struct { CORE_FIELDS FX_FIELDS ENV_FIELDS POLY_FIELDS } patch_t;
+typedef struct { ENV_FIELDS POLY_FIELDS } ex_t;     /* what a factory preset may set besides core and fx: a custom ADSR, a voice limit */
+_Static_assert(SETUP_AT + (PRESETS - LEGACY_PRESETS + 1) * SAVE_STRIDE <= JT_STORE_SIZE, "the saved tweaks must fit in the EEPROM");
 _Static_assert(sizeof(patch_t) + 8 <= SAVE_STRIDE, "a patch and its record header must fit in one EEPROM slot");
+_Static_assert(sizeof(core_t) + sizeof(fx_t) == V5_BYTES, "the 34 byte layout of the earlier firmware");
+_Static_assert(sizeof(core_t) + sizeof(fx_t) + sizeof(envf_t) == V6_BYTES, "the 39 byte layout of the firmware before the voice limit");
 
 typedef struct {
     const char *name;               /* at most 8 characters: it is drawn 16 pixels high */
@@ -98,7 +144,7 @@ typedef struct {
 } preset_t;
 
 /* Families, in order: PAD 1-6, STR 7-11, BRS 12-16, KEY 17-20, BAS 21-24, LED 25-27, FX 28-32, DRM 33-48,
- * CIN 49-64 (cinematic), RET 65-80 (retro 80s), USR 81-96 (your own sounds).
+ * CIN 49-64 (cinematic), RET 65-80 (retro 80s), USR 81-96 (your own sounds), SUP 97-104 (supersaw), ACD 105-112 (acid).
  * Written from what defines the Pro 800 and without hearing them on the synth: judge by ear. */
 static const preset_t PRESET[FACTORY] = {
     /* name        wave           det sub env        time fe  fa  fd  pm  int mo  mm  rev drv dst dly dt  df  bright */
@@ -193,6 +239,30 @@ static const preset_t PRESET[FACTORY] = {
     {"NEON BAS", {WAVE_SQUARE, 20, 60, ENV_PLUCK, 35, 1, 75, 15, 50, 12, 0, 50, 15, 20, 0, 0, 0, 0}, -4},
     {"ARPKEYS",  {WAVE_TRIANGLE, 20, 0, ENV_PLUCK, 45, 1, 40, 30, 52, 19, 0, 50, 50, 0, 0, 50, 60, 45}, 4},
     {"GALAXY",   {WAVE_SQUARE, 60, 10, ENV_LEAD, 60, 1, 45, 0, 50, 12, 1, 45, 60, 0, 0, 40, 70, 45}, 3},
+
+    /* Bank 7 (preset numbers 97 to 112, table entries 80 to 95), supersaw: the fat sound of 90s and 2000s trance and rave.
+     * Each limits its voices, see PRESET_EX: a supersaw costs three and a half times the oscillators of any other shape. */
+    {"SUPERSAW", {WAVE_SUPER, 55, 0, ENV_LEAD, 50, 1, 45, 0, 50, 12, 0, 50, 30, 0, 0, 0, 0, 0}, 2},
+    {"TRNC LD", {WAVE_SUPER, 45, 10, ENV_LEAD, 50, 1, 55, 0, 50, 12, 1, 25, 35, 10, 0, 40, 40, 42}, 4},
+    {"HOOVER",   {WAVE_SUPER, 80, 25, ENV_LEAD, 50, 1, 45, 25, 20, 12, 0, 50, 20, 35, 0, 0, 0, 0}, 0},
+    {"SUPERPAD", {WAVE_SUPER, 40, 0, ENV_PAD, 60, 1, 30, 0, 50, 19, 1, 30, 70, 0, 0, 25, 55, 40}, 3},
+    {"SUPR PLK", {WAVE_SUPER, 50, 0, ENV_PLUCK, 50, 1, 75, 24, 50, 12, 0, 50, 30, 5, 0, 45, 50, 48}, 3},
+    {"SUPERBAS", {WAVE_SUPER, 25, 70, ENV_PLUCK, 40, 1, 40, 18, 50, 12, 0, 50, 10, 25, 0, 0, 0, 0}, -9},
+    {"SUPR STB", {WAVE_SUPER, 55, 15, ENV_STAB, 50, 1, 80, 20, 48, 12, 0, 50, 28, 10, 0, 30, 45, 40}, 1},
+    {"SUPR MON", {WAVE_SUPER, 65, 20, ENV_LEAD, 50, 1, 55, 0, 50, 12, 1, 30, 30, 20, 0, 42, 45, 45}, 3},
+
+    /* Bank 7, acid: the squelch of a TB-303 and the 90s acid rave records that were built on it. A 303 is one oscillator,
+     * a resonant filter with a short decaying envelope and a slide between notes, so these are mono (one voice, with
+     * GLIDE for the slide) with the filter envelope wide open and decaying fast. What makes it acid is RESONANCE, which
+     * is a knob and not part of a preset: turn it up to about 70 %, and move CUTOFF to taste. */
+    {"ACID 303", {WAVE_SAW, 6, 0, ENV_PLUCK, 50, 1, 80, 28, 50, 12, 0, 50, 8, 20, 0, 25, 40, 35}, -4},
+    {"ACID SQR", {WAVE_SQUARE, 6, 0, ENV_PLUCK, 50, 1, 75, 24, 50, 12, 0, 50, 8, 25, 0, 25, 40, 35}, -2},
+    {"RAVE ACD", {WAVE_SAW, 8, 0, ENV_PLUCK, 50, 1, 100, 18, 50, 12, 0, 50, 12, 55, 12, 45, 38, 50}, -3},
+    {"ACIDBASS", {WAVE_SAW, 4, 40, ENV_PLUCK, 40, 1, 70, 34, 50, 12, 0, 50, 6, 30, 0, 0, 0, 0}, -10},
+    {"SQUELCH",  {WAVE_SAW, 5, 0, ENV_PLUCK, 50, 1, 100, 14, 50, 12, 0, 50, 10, 40, 10, 20, 35, 30}, 0},
+    {"ACID LD",  {WAVE_SAW, 10, 0, ENV_LEAD, 50, 1, 75, 40, 50, 24, 1, 20, 25, 35, 0, 40, 60, 55}, 3},
+    {"ACID SEQ", {WAVE_SAW, 6, 0, ENV_PLUCK, 50, 1, 90, 22, 50, 12, 0, 50, 10, 25, 0, 35, 50, 45}, -2},
+    {"ACID SUB", {WAVE_SQUARE, 4, 60, ENV_PLUCK, 50, 1, 60, 55, 50, 12, 0, 50, 6, 15, 0, 0, 0, 0}, -12},
 };
 
 /* Starting point of the 16 USER slots: a plain pad to build on. */
@@ -256,12 +326,46 @@ static const fx_t PRESET_FX[FACTORY] = {
     [77] = {.pwm = 50, .glide = 20},                                        /* NEON BAS */
     [78] = {.chorus = 30},                                                  /* ARPKEYS */
     [79] = {.pwm = 50, .chorus = 50, .phaser = 30, .shimmer = 25, .drift = 30}, /* GALAXY */
+    [81] = {.glide = 12},                                                   /* TRNC LD */
+    [82] = {.chorus = 20, .drift = 10},                                     /* HOOVER */
+    [83] = {.chorus = 20, .shimmer = 20, .drift = 15},                      /* SUPERPAD */
+    [84] = {.dtone = 20},                                                   /* SUPR PLK */
+    [87] = {.glide = 24},                                                   /* SUPR MON */
+    [88] = {.glide = 22},                                                   /* ACID 303 */
+    [89] = {.glide = 22},                                                   /* ACID SQR */
+    [90] = {.glide = 14, .crush = 8, .dtone = 25},                          /* RAVE ACD */
+    [91] = {.glide = 16},                                                   /* ACIDBASS */
+    [92] = {.glide = 25},                                                   /* SQUELCH */
+    [93] = {.glide = 20, .dtone = 25},                                      /* ACID LD */
+    [94] = {.glide = 10},                                                   /* ACID SEQ */
+    [95] = {.glide = 12},                                                   /* ACID SUB */
+};
+
+/* The custom amplitude envelope and the voice limit of the presets of bank 7; all the others leave them at 0 (the shape
+ * in `env`, all eight voices). Times are 0 (1 ms) to 100 (5 s) on a log scale: 8 is 2 ms, 50 is 70 ms, 70 is 390 ms. */
+static const ex_t PRESET_EX[FACTORY] = {
+    [80] = {.ecustom = 1, .eatk = 6, .edec = 70, .esus = 80, .erel = 50, .voices = 4},     /* SUPERSAW */
+    [81] = {.ecustom = 1, .eatk = 8, .edec = 60, .esus = 75, .erel = 45, .voices = 3},     /* TRNC LD */
+    [82] = {.ecustom = 1, .eatk = 14, .edec = 80, .esus = 85, .erel = 50, .voices = 3},    /* HOOVER */
+    [83] = {.ecustom = 1, .eatk = 68, .edec = 80, .esus = 85, .erel = 80, .voices = 4},    /* SUPERPAD */
+    [84] = {.ecustom = 1, .eatk = 0, .edec = 48, .esus = 0, .erel = 38, .voices = 4},      /* SUPR PLK */
+    [85] = {.ecustom = 1, .eatk = 0, .edec = 62, .esus = 70, .erel = 30, .voices = 2},     /* SUPERBAS */
+    [86] = {.ecustom = 1, .eatk = 0, .edec = 52, .esus = 20, .erel = 40, .voices = 4},     /* SUPR STB */
+    [87] = {.ecustom = 1, .eatk = 4, .edec = 62, .esus = 80, .erel = 42, .voices = 1},     /* SUPR MON */
+    [88] = {.ecustom = 1, .eatk = 8, .edec = 80, .esus = 88, .erel = 32, .voices = 1},     /* ACID 303 */
+    [89] = {.ecustom = 1, .eatk = 8, .edec = 80, .esus = 88, .erel = 32, .voices = 1},     /* ACID SQR */
+    [90] = {.ecustom = 1, .eatk = 6, .edec = 75, .esus = 85, .erel = 28, .voices = 1},     /* RAVE ACD */
+    [91] = {.ecustom = 1, .eatk = 6, .edec = 85, .esus = 90, .erel = 36, .voices = 1},     /* ACIDBASS */
+    [92] = {.ecustom = 1, .eatk = 5, .edec = 70, .esus = 80, .erel = 26, .voices = 1},     /* SQUELCH */
+    [93] = {.ecustom = 1, .eatk = 8, .edec = 75, .esus = 85, .erel = 40, .voices = 1},     /* ACID LD */
+    [94] = {.ecustom = 1, .eatk = 4, .edec = 52, .esus = 10, .erel = 26, .voices = 1},     /* ACID SEQ */
+    [95] = {.ecustom = 1, .eatk = 10, .edec = 85, .esus = 92, .erel = 40, .voices = 1},    /* ACID SUB */
 };
 
 static const char *family(int preset) {
     return preset < 6 ? "PAD" : preset < 11 ? "STR" : preset < 16 ? "BRS" : preset < 20 ? "KEY" :
         preset < 24 ? "BAS" : preset < 27 ? "LED" : preset < 32 ? "FX " : preset < 48 ? "DRM" :
-        preset < 64 ? "CIN" : preset < 80 ? "RET" : "USR";
+        preset < 64 ? "CIN" : preset < 80 ? "RET" : preset < 96 ? "USR" : preset < 104 ? "SUP" : "ACD";
 }
 
 static const struct { const char *name; float attack, decay, sustain, release; } ENV[ENVS] = {
@@ -282,6 +386,7 @@ typedef struct {
     float note, target, velocity, glide, pressure;
     float drift_p, drift_c, pw;         /* wander in pitch and cutoff, pulse width */
     float detune_mul, filter_offset, env_scale;
+    float xp[5], xi[5];                 /* the five extra saws of a supersaw: phase and step */
     uint32_t age, held_samples;
     int16_t owner;
 } voice_t;
@@ -362,19 +467,28 @@ static void queue_midi(uint8_t status, uint8_t d1, uint8_t d2) {
     midi_head = next;
 }
 
+/* An envelope time from its 0 to 100 knob: 1 ms to 5 s, 12.29 octaves (log2 of 5000) over the range. The editor
+ * uses the same curve to show the values and to turn a shape into the four knobs. */
+static float env_ms(int v) { return jt_exp2((float)v * 0.122877f); }
+
 static void set_envelopes(void) {
     float time = jt_exp2(((float)patch.time - 50.0f) * 0.04f);      /* 0.25 to 4 times */
+    float attack = ENV[patch.env].attack, decay = ENV[patch.env].decay, sustain = ENV[patch.env].sustain, release = ENV[patch.env].release;
+    if (patch.ecustom) {
+        attack = env_ms(patch.eatk);
+        decay = env_ms(patch.edec);
+        sustain = (float)patch.esus * 0.01f;
+        release = env_ms(patch.erel);
+    }
     for (int i = 0; i < VOICES; i++) {
         float scale = voices[i].env_scale;
-        jt_env_set(&voices[i].amp, SR, ENV[patch.env].attack * time * (1.0f + scale),
-                   ENV[patch.env].decay * (1.0f + 0.5f * scale), ENV[patch.env].sustain,
-                   ENV[patch.env].release * time * (1.0f + 1.6f * scale));
+        jt_env_set(&voices[i].amp, SR, attack * time * (1.0f + scale), decay * (1.0f + 0.5f * scale), sustain,
+                   release * time * (1.0f + 1.6f * scale));
     }
 }
 
 static void set_waves(void) {
-    int wave = patch.wave == WAVE_SAW ? JT_WAVE_SAW :
-        patch.wave == WAVE_SQUARE ? JT_WAVE_SQUARE : JT_WAVE_TRIANGLE;
+    int wave = patch.wave == WAVE_SQUARE ? JT_WAVE_SQUARE : patch.wave == WAVE_TRIANGLE ? JT_WAVE_TRIANGLE : JT_WAVE_SAW;
     for (int i = 0; i < VOICES; i++) {
         voices[i].osc[0].wave = (uint8_t)wave;
         voices[i].osc[1].wave = (uint8_t)wave;
@@ -401,16 +515,47 @@ static void patch_changed(void) {
     set_reverb();
 }
 
+/* The voices a new note may take: all eight, or the number the patch limits it to. A voice outside the limit
+ * that is still ringing out is left alone. */
+static int voice_limit(void) { return patch.voices ? (int)patch.voices : VOICES; }
+
+/* Mono: the notes held, the newest last, so that letting go of one goes back to the one before. */
+static struct { int16_t owner; uint8_t note, velocity; } held[VOICES];
+static int held_n;
+
+static void held_remove(int owner) {
+    for (int i = 0; i < held_n; i++) {
+        if (held[i].owner == owner) {
+            for (int j = i; j + 1 < held_n; j++) held[j] = held[j + 1];
+            held_n--;
+            return;
+        }
+    }
+}
+
+static void held_push(int owner, int note, int velocity) {
+    held_remove(owner);
+    if (held_n == VOICES) {
+        for (int j = 0; j + 1 < held_n; j++) held[j] = held[j + 1];
+        held_n--;
+    }
+    held[held_n].owner = (int16_t)owner;
+    held[held_n].note = (uint8_t)note;
+    held[held_n].velocity = (uint8_t)velocity;
+    held_n++;
+}
+
 static int allocate_voice(int owner) {
+    const int limit = voice_limit();
     for (int i = 0; i < VOICES; i++)
         if (voices[i].owner == owner) return i;
-    for (int offset = 0; offset < VOICES; offset++) {
-        int i = (int)((voice_cursor + (uint32_t)offset) & (VOICES - 1));
+    for (int offset = 0; offset < limit; offset++) {
+        int i = (int)((voice_cursor + (uint32_t)offset) % (uint32_t)limit);
         if (voices[i].amp.stage == 0) return i;
     }
     int best = -1;
     float quietest = 1e9f;
-    for (int i = 0; i < VOICES; i++) {
+    for (int i = 0; i < limit; i++) {
         if (voices[i].owner < 0 && voices[i].amp.level < quietest) {
             quietest = voices[i].amp.level;
             best = i;
@@ -418,7 +563,7 @@ static int allocate_voice(int owner) {
     }
     if (best >= 0) return best;
     uint32_t oldest = UINT32_MAX;
-    for (int i = 0; i < VOICES; i++) {
+    for (int i = 0; i < limit; i++) {
         if (voices[i].age < oldest) {
             oldest = voices[i].age;
             best = i;
@@ -428,11 +573,13 @@ static int allocate_voice(int owner) {
 }
 
 static void note_on(int note, int velocity, int owner) {
-    int best = allocate_voice(owner);
     if (note < 0) note = 0;
     if (note > 127) note = 127;
+    const int mono = patch.voices == 1;
+    int best = allocate_voice(owner);
     voice_t *v = &voices[best];
     int glide = v->owner >= 0 && v->amp.stage != 0;
+    if (mono) held_push(owner, note, velocity);
     v->target = (float)note;
     if (patch.glide && last_note >= 0.0f) {
         /* portamento: 15 ms at 1 to 1.5 s at 100; the voice moves once per 2 ms block */
@@ -449,14 +596,30 @@ static void note_on(int note, int velocity, int owner) {
     v->owner = (int16_t)owner;
     v->age = ++voice_age;
     v->held_samples = 0;
-    voice_cursor = ((uint32_t)best + 1u) & (VOICES - 1);
+    voice_cursor = ((uint32_t)best + 1u) % (uint32_t)voice_limit();
     last_note = (float)note;
+    if (mono && glide) return;              /* mono, a key is already down: slide to the new note, no new attack */
     v->filter.s1 = 0.0f;
     v->filter.s2 = 0.0f;
     jt_env_gate(&v->amp, true);
 }
 
 static void note_off(int owner) {
+    const int was_newest = held_n > 0 && held[held_n - 1].owner == owner;
+    held_remove(owner);
+    if (patch.voices == 1 && was_newest && held_n > 0 && voices[0].owner == owner) {
+        /* mono: back to the note that is still held, sliding, with no new attack */
+        voice_t *v = &voices[0];
+        v->owner = held[held_n - 1].owner;
+        v->target = (float)held[held_n - 1].note;
+        v->glide = 0.12f;
+        if (patch.glide) {
+            float coef = 2.0f / (15.0f * jt_exp2((float)patch.glide * 0.0664f));
+            v->glide = coef > 1.0f ? 1.0f : coef;
+        }
+        last_note = v->target;
+        return;
+    }
     for (int i = 0; i < VOICES; i++) {
         voice_t *v = &voices[i];
         if (v->owner == owner) {
@@ -571,7 +734,7 @@ typedef struct {
     float sub_gain, noise_gain, sync_amt;
     float drive_in, drive_bias, drive_dc, drive_out, destroy_in, destroy_out;
     float release_boost;                /* 1, or more while the CPU is short of time */
-    uint8_t wave, pulse, drive_on, destroy_on;
+    uint8_t wave, pulse, super, drive_on, destroy_on;
 } vmix_t;
 
 static inline __attribute__((always_inline)) float sclip(float x) {
@@ -580,24 +743,60 @@ static inline __attribute__((always_inline)) float sclip(float x) {
     return x * (1.5f - 0.5f * x * x);
 }
 
-static inline __attribute__((always_inline)) float wave_at(int w, float p, float dt) {
-    if (w == JT_WAVE_SAW) return 2.0f * p - 1.0f - blep_edge(p, dt);
-    if (w == JT_WAVE_SQUARE) {
-        float p2 = p + 0.5f;
-        if (p2 >= 1.0f) p2 -= 1.0f;
-        return (p < 0.5f ? 1.0f : -1.0f) + blep_edge(p, dt) - blep_edge(p2, dt);
-    }
-    return p < 0.5f ? 4.0f * p - 1.0f : 3.0f - 4.0f * p;
-}
-
 static inline __attribute__((always_inline)) float pulse_at(float p, float dt, float w) {
     float p2 = p - w;
     if (p2 < 0.0f) p2 += 1.0f;
     return (p < w ? 1.0f : -1.0f) + blep_edge(p, dt) - blep_edge(p2, dt) - (2.0f * w - 1.0f);
 }
 
+/* One cycle from a table of 256 steps and a repeated 257th, read with linear interpolation. */
+static inline __attribute__((always_inline)) float table_at(const int16_t *t, float p) {
+    float x = p * 256.0f;
+    int i = (int)x;
+    float a = (float)t[i];
+    return (a + ((float)t[i + 1] - a) * (x - (float)i)) * (1.0f / 32767.0f);
+}
+
+/* The shapes after the first three. Each is about as loud as a saw and has no DC offset. The ones that are a
+ * sum of sines or a fold come from tables (tools/gen_cinema_waves.py), which cost a lot less than working them
+ * out: with eight voices the formulas took the load from 63% to 90%. The pulse is band-limited, the smooth ones
+ * are not and the filter takes care of the rest. They are a call away from the voice loop on purpose: inlined
+ * they made mix_voice, which lives in RAM, 2.5 KB bigger and took half of what the stack has. */
+static __attribute__((noinline)) float other_wave(int w, float p, float dt) {      /* in flash */
+    switch (w) {
+    case WAVE_SINE:
+        return table_at(WT_SINE, p);
+    case WAVE_PULSE:
+        return pulse_at(p, dt, 0.25f) * 0.7f;
+    case WAVE_TRAP: {
+        float t = p < 0.5f ? 4.0f * p - 1.0f : 3.0f - 4.0f * p;
+        t *= 1.5f;
+        return t > 1.0f ? 1.0f : t < -1.0f ? -1.0f : t;
+    }
+    case WAVE_ORGAN:        /* 8', 4' and 2 2/3': the first three harmonics */
+        return table_at(WT_ORGAN, p);
+    case WAVE_FOLD:         /* a sine pushed into a folder, 2.8 times over */
+        return table_at(WT_FOLD, p);
+    case WAVE_RECT:         /* |sine|: twice the pitch, hollow */
+        return table_at(WT_RECT, p);
+    default:                /* a cosine read at a bent phase: it falls fast and rises slowly, the break at 0.2 of the cycle */
+        return table_at(WT_PD, p);
+    }
+}
+
+static inline __attribute__((always_inline)) float wave_at(int w, float p, float dt) {
+    if (w == WAVE_SAW) return 2.0f * p - 1.0f - blep_edge(p, dt);
+    if (w == WAVE_SQUARE) {
+        float p2 = p + 0.5f;
+        if (p2 >= 1.0f) p2 -= 1.0f;
+        return (p < 0.5f ? 1.0f : -1.0f) + blep_edge(p, dt) - blep_edge(p2, dt);
+    }
+    if (w == WAVE_TRIANGLE) return p < 0.5f ? 4.0f * p - 1.0f : 3.0f - 4.0f * p;
+    return other_wave(w, p, dt);
+}
+
 static inline __attribute__((always_inline)) void voice_block(
-        voice_t *v, float *restrict mix, int n, const vmix_t *P, float *peak, const int W, const int PULSE) {
+        voice_t *v, float *restrict mix, int n, const vmix_t *P, float *peak, const int W, const int PULSE, const int SUPER) {
     uint32_t stage = v->amp.stage;
     float lvl = v->amp.level;
     const float ea = v->amp.a, ed = v->amp.d, es = v->amp.s;
@@ -607,6 +806,8 @@ static inline __attribute__((always_inline)) void voice_block(
         if (er > 0.5f) er = 0.5f;
     }
     float p0 = v->osc[0].phase, p1 = v->osc[1].phase, p2 = v->osc[2].phase;
+    float xp[5], xi[5];
+    if (SUPER) for (int k = 0; k < 5; k++) { xp[k] = v->xp[k]; xi[k] = v->xi[k]; }
     const float d0 = v->osc[0].inc, d1 = v->osc[1].inc, d2 = v->osc[2].inc;
     float s1 = v->filter.s1, s2 = v->filter.s2;
     const float a1 = v->filter.a1, a2 = v->filter.a2, a3 = v->filter.a3;
@@ -646,7 +847,18 @@ static inline __attribute__((always_inline)) void voice_block(
         if (PULSE) b = pulse_at(p1, d1, 1.0f - pw); else b = wave_at(W, p1, d1);
         p1 += d1;
         if (p1 >= 1.0f) p1 -= 1.0f;
-        float x = (a + b) * 0.62f;
+        float x;
+        if (SUPER) {            /* seven saws: A and B, and five more around the note */
+            float e = 0.0f;
+            for (int k = 0; k < 5; k++) {
+                e += 2.0f * xp[k] - 1.0f - blep_edge(xp[k], xi[k]);
+                xp[k] += xi[k];
+                if (xp[k] >= 1.0f) xp[k] -= 1.0f;
+            }
+            x = (a + b + e) * 0.46f;
+        } else {
+            x = (a + b) * 0.62f;
+        }
         if (sub_gain > 0.0f) {
             x += (p2 < 0.5f ? 4.0f * p2 - 1.0f : 3.0f - 4.0f * p2) * sub_gain;
             p2 += d2;
@@ -689,13 +901,14 @@ static inline __attribute__((always_inline)) void voice_block(
     v->osc[0].phase = p0;
     v->osc[1].phase = p1;
     v->osc[2].phase = p2;
+    if (SUPER) for (int k = 0; k < 5; k++) v->xp[k] = xp[k];
     v->filter.s1 = s1;
     v->filter.s2 = s2;
     *peak = pk;
 }
 
 static RAMFN void mix_voice(voice_t *v, float *restrict mix, int n, const vmix_t *P, float *peak) {
-    voice_block(v, mix, n, P, peak, P->wave, P->pulse);
+    voice_block(v, mix, n, P, peak, P->wave, P->pulse, P->super);
 }
 
 /* The SDK's reverb (jt_reverb_next in dsp.c), the same arithmetic, so that it can run from RAM. */
@@ -1032,6 +1245,7 @@ static void render(int16_t *out, int n) {
     float noise_gain = (float)patch.noise * 0.006f;
     int drive_on = patch.drive != 0, destroy_on = patch.destroy != 0;
     int pulse_on = patch.pwm && patch.wave == WAVE_SQUARE;
+    int super_on = patch.wave == WAVE_SUPER;
     if (pulse_on) {
         pwm_phase += 0.4f * jt_exp2(((float)patch.motion - 50.0f) * 0.02f) * block_s;
         if (pwm_phase >= 1.0f) pwm_phase -= 1.0f;
@@ -1171,8 +1385,14 @@ static void render(int16_t *out, int n) {
         }
         float pitch = voice->note + vibrato + pitch_wobble + voice->drift_p * drift_amt * 12.0f;
         float spread = detune * voice->detune_mul;
+        if (super_on) spread *= 2.4f;           /* the outer saws of a supersaw sit up to 2 % away at the top */
         float sweep = sync_amt > 0.0f ? sync_amt * (4.0f + 26.0f * shape) : 0.0f;
-        jt_osc_hz(&voice->osc[0], jt_note_hz(pitch + bend) * (1.0f - spread), SR);
+        const float base_hz = jt_note_hz(pitch + bend);
+        jt_osc_hz(&voice->osc[0], base_hz * (1.0f - spread), SR);
+        if (super_on) {
+            static const float SUPER_AT[5] = {-0.6f, -0.25f, 0.0f, 0.25f, 0.6f};
+            for (int k = 0; k < 5; k++) voice->xi[k] = base_hz * (1.0f + SUPER_AT[k] * spread) * (1.0f / SR);
+        }
         jt_osc_hz(&voice->osc[1], jt_note_hz(pitch + interval + sweep) * (1.0f + spread), SR);
         jt_osc_hz(&voice->osc[2], jt_note_hz(pitch) * 0.5f, SR);
         float env = shape * filter_env;
@@ -1199,7 +1419,8 @@ static void render(int16_t *out, int n) {
         P.destroy_in = destroy_in;
         P.destroy_out = destroy_out;
         P.release_boost = shed ? 4.0f : 1.0f;
-        P.wave = (uint8_t)(patch.wave == WAVE_SAW ? JT_WAVE_SAW : patch.wave == WAVE_SQUARE ? JT_WAVE_SQUARE : JT_WAVE_TRIANGLE);
+        P.wave = patch.wave == WAVE_SUPER ? WAVE_SAW : patch.wave;      /* a supersaw is saws */
+        P.super = (uint8_t)super_on;
         P.pulse = (uint8_t)pulse_on;
         P.drive_on = (uint8_t)drive_on;
         P.destroy_on = (uint8_t)destroy_on;
@@ -1379,15 +1600,15 @@ static int patch_differs(const patch_t *a, const patch_t *b) {
 }
 
 static void preset_name(int preset, char *out) {
-    const char *name = preset < FACTORY ? PRESET[preset].name : "USER 00";
+    const char *name = is_user(preset) ? "USER 00" : PRESET[table_index(preset)].name;
     int i = 0;
     while (name[i]) {
         out[i] = name[i];
         i++;
     }
     out[i] = 0;
-    if (preset >= FACTORY) {
-        int n = preset - FACTORY + 1;
+    if (is_user(preset)) {
+        int n = preset - USER_FIRST + 1;
         out[5] = (char)('0' + n / 10);
         out[6] = (char)('0' + n % 10);
     }
@@ -1485,35 +1706,41 @@ static int preset_index;
 
 static void factory_patch(int preset, patch_t *p) {
     uint8_t *d = (uint8_t *)p;
-    const uint8_t *core = (const uint8_t *)(preset < FACTORY ? &PRESET[preset].core : &INIT_CORE);
-    const uint8_t *fx = preset < FACTORY ? (const uint8_t *)&PRESET_FX[preset] : 0;
+    const int user = is_user(preset), t = user ? 0 : table_index(preset);
+    const uint8_t *core = (const uint8_t *)(user ? &INIT_CORE : &PRESET[t].core);
+    const uint8_t *fx = user ? 0 : (const uint8_t *)&PRESET_FX[t];
+    const uint8_t *ex = user ? 0 : (const uint8_t *)&PRESET_EX[t];
     for (unsigned i = 0; i < sizeof(core_t); i++) d[i] = core[i];
     for (unsigned i = 0; i < sizeof(fx_t); i++) d[sizeof(core_t) + i] = fx ? fx[i] : 0;
+    for (unsigned i = 0; i < sizeof(ex_t); i++) d[sizeof(core_t) + sizeof(fx_t) + i] = ex ? ex[i] : 0;   /* ADSR and voice limit */
 }
 
 static int patch_valid(const patch_t *p) {
     const uint8_t *b = (const uint8_t *)p;
     for (unsigned i = 0; i < sizeof *p; i++)
         if (b[i] > 100) return 0;
-    return p->wave < WAVES && p->env < ENVS && p->interval <= 24 && p->fenv_on <= 1 && p->motion_on <= 1;
+    return p->wave < WAVES && p->env < ENVS && p->interval <= 24 && p->fenv_on <= 1 && p->motion_on <= 1 && p->ecustom <= 1 && p->voices <= VOICES;
 }
 
 /* Saved tweaks come from the EEPROM every time (about 7 ms), so no copy of them lives in RAM. */
 static void load_preset(int preset) {
     patch_t p;
+    uint16_t at = save_at(preset);
     factory_patch(preset, &base);
-    if (jt_store_load((uint16_t)(preset * SAVE_STRIDE), SAVE_TAG, &p, (int)sizeof p) && patch_valid(&p))
+    p = base;       /* a record of the earlier layout fills only its 34 bytes; the ADSR fields stay 0 */
+    if ((jt_store_load(at, SAVE_TAG, &p, (int)sizeof p) || jt_store_load(at, SAVE_TAG_V6, &p, V6_BYTES) ||
+         jt_store_load(at, SAVE_TAG_V5, &p, V5_BYTES)) && patch_valid(&p))
         base = p;
     preset_index = preset;
     jt_irq_off();
-    bright_offset = preset < FACTORY ? PRESET[preset].bright : 0;
+    bright_offset = is_user(preset) ? 0 : PRESET[table_index(preset)].bright;
     patch = base;
     patch_changed();
     jt_irq_on();
 }
 
 static void save_tweaks(int preset) {
-    if (jt_store_save((uint16_t)(preset * SAVE_STRIDE), SAVE_TAG, &patch, (int)sizeof patch)) {
+    if (jt_store_save(save_at(preset), SAVE_TAG, &patch, (int)sizeof patch)) {
         base = patch;
         view("SAVED", "", -1, "", 1000);
     } else {
@@ -1523,7 +1750,7 @@ static void save_tweaks(int preset) {
 
 static void forget_tweaks(int preset) {
     static const uint8_t blank[sizeof(patch_t) + 8];
-    jt_store_write((uint16_t)(preset * SAVE_STRIDE), blank, (int)sizeof blank);
+    jt_store_write(save_at(preset), blank, (int)sizeof blank);
     load_preset(preset);
     view("FACTORY", "", -1, "", 1000);
 }
@@ -1726,8 +1953,7 @@ static void tap(int button) {
         patch.wave = (uint8_t)((patch.wave + 1) % WAVES);
         set_waves();
         jt_irq_on();
-        view(patch.wave == WAVE_SAW ? "SAW" : patch.wave == WAVE_SQUARE ? "SQUARE" : "TRIANGLE",
-             "OSC WAVE", -1, "", 1000);
+        view(WAVE_NAME[patch.wave], "OSC WAVE", -1, "", 1000);
         break;
     case 1:
         patch.motion_on = !patch.motion_on;
@@ -1740,6 +1966,7 @@ static void tap(int button) {
     case 3:
         jt_irq_off();
         patch.env = (uint8_t)((patch.env + 1) % ENVS);
+        patch.ecustom = 0;                  /* tapping AMP picks a shape again */
         set_envelopes();
         jt_irq_on();
         view(ENV[patch.env].name, "ENVELOPE", -1, "", 1000);
@@ -1934,18 +2161,21 @@ static void select_press_step(void) {
  * The dump is F0 7D 02, the preset number (0 to 95), the 34 patch bytes, the six playing
  * settings, tempo minus 60, the 16 steps as above, the sequencer state (0 or 1) and F7. */
 #define RC_PATCH 20
-#define RC_PATCH_BYTES 34
+#define RC_PATCH_BYTES 40
+#define RC_PATCH_LOW 34         /* the first 34 fields sit at CC 20 to 53; the ADSR fields and the voice limit follow at CC 62 to 67 */
+#define RC_PATCH_HIGH 62
 #define RC_SETUP 54
 #define RC_TEMPO 60
 #define RC_TRANSPORT 61
 #define RC_STEP 70
 #define RC_CMD 100
 #define RC_DUMP (3 + 1 + RC_PATCH_BYTES + 6 + 1 + STEPS + 1 + 1)
-_Static_assert(sizeof(patch_t) == RC_PATCH_BYTES, "the editor assumes a 34 byte patch");
+_Static_assert(sizeof(patch_t) == RC_PATCH_BYTES, "the editor assumes a 40 byte patch");
 
 static const uint8_t RC_PATCH_MAX[RC_PATCH_BYTES] = {
-    2, 100, 100, 7, 100, 1, 100, 100, 100, 24, 1, 100, 100, 100, 100, 100, 100, 100,
-    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100};
+    WAVES - 1, 100, 100, 7, 100, 1, 100, 100, 100, 24, 1, 100, 100, 100, 100, 100, 100, 100,
+    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+    1, 100, 100, 100, 100, VOICES};
 static const uint8_t RC_SETUP_MAX[6] = {8, 11, 11, 4, 3, 2};
 static uint8_t rc_sent[RC_DUMP];
 static uint32_t rc_dirty_since;
@@ -1972,8 +2202,10 @@ static void rc_build(uint8_t *m) {
 
 /* Returns 1 when the control change was one of the editor's. */
 static int remote_cc(int cc, int v) {
-    if (cc >= RC_PATCH && cc < RC_PATCH + RC_PATCH_BYTES) {
-        int i = cc - RC_PATCH;
+    int field = cc >= RC_PATCH && cc < RC_PATCH + RC_PATCH_LOW ? cc - RC_PATCH :
+        cc >= RC_PATCH_HIGH && cc < RC_PATCH_HIGH + (RC_PATCH_BYTES - RC_PATCH_LOW) ? RC_PATCH_LOW + cc - RC_PATCH_HIGH : -1;
+    if (field >= 0) {
+        int i = field;
         jt_irq_off();
         ((uint8_t *)&patch)[i] = (uint8_t)clamp(v, 0, RC_PATCH_MAX[i]);
         patch_changed();
@@ -2082,6 +2314,11 @@ int main(void) {
         voices[i].osc[0].phase = 0.17f * (float)i;
         voices[i].osc[1].phase = 0.17f * (float)i + 0.31f;
         voices[i].osc[2].phase = 0.11f * (float)i + 0.13f;
+        for (int k = 0; k < 5; k++) {
+            float ph = 0.23f * (float)i + 0.19f * (float)k;
+            voices[i].xp[k] = ph - (float)(int)ph;
+            voices[i].xi[k] = 0.0f;
+        }
     }
     pitch_lfo.wave = JT_LFO_SINE;
     filter_lfo.wave = JT_LFO_SINE;

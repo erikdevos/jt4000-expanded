@@ -57,13 +57,15 @@ def main() -> None:
     src = SOURCE.read_text()
     core = fields(src, "CORE_FIELDS")
     fx = fields(src, "FX_FIELDS")
-    names = core + fx
-    if len(names) != 34:
+    envf = fields(src, "ENV_FIELDS")
+    poly = fields(src, "POLY_FIELDS")
+    names = core + fx + envf + poly
+    if len(names) != 40:
         fail(
-            f"expected 34 patch fields, found {len(names)}: the firmware and editor protocol must change together"
+            f"expected 40 patch fields, found {len(names)}: the firmware and editor protocol must change together"
         )
 
-    waves = re.findall(r"WAVE_(\w+)", block(src, "enum { WAVE_SAW", ";"))[:3]
+    waves = re.findall(r"WAVE_(\w+)", block(src, "enum { WAVE_SAW", ";"))
     env_names = re.findall(r"ENV_(\w+)", block(src, "enum { ENV_PAD", ";"))
 
     def enum_value(token: str) -> int:
@@ -74,13 +76,21 @@ def main() -> None:
     # Factory presets: {"NAME", {WAVE_X, ..., dfeed}, bright},
     table = block(src, "static const preset_t PRESET[FACTORY]", "\n};")
     rows = re.findall(r'\{"([^"]+)",\s*\{([^}]*)\},\s*(-?\d+)\}', table)
-    # Effect fields by preset number minus one: [3] = {.wobble = 60, ...},
-    fxs: dict[int, dict[str, int]] = {}
-    for idx, body in re.findall(
-        r"\[(\d+)\]\s*=\s*\{([^}]*)\}",
-        block(src, "static const fx_t PRESET_FX", "\n};"),
-    ):
-        fxs[int(idx)] = {k: int(v) for k, v in re.findall(r"\.(\w+)\s*=\s*(\d+)", body)}
+
+    # Effect fields and the extras (custom ADSR, voice limit) by place in the table:
+    # [3] = {.wobble = 60, ...},
+    def designated(start: str) -> dict[int, dict[str, int]]:
+        out: dict[int, dict[str, int]] = {}
+        for idx, body in re.findall(
+            r"\[(\d+)\]\s*=\s*\{([^}]*)\}", block(src, start, "\n};")
+        ):
+            out[int(idx)] = {
+                k: int(v) for k, v in re.findall(r"\.(\w+)\s*=\s*(\d+)", body)
+            }
+        return out
+
+    fxs = designated("static const fx_t PRESET_FX")
+    exs = designated("static const ex_t PRESET_EX")
 
     init_row = re.search(r"INIT_CORE\s*=\s*\{([^}]*)\}", src)
     if not init_row:
@@ -96,32 +106,49 @@ def main() -> None:
 
     # Family ranges from family(): preset < 6 ? "PAD" : preset < 11 ? "STR" ...
     fam_src = block(src, "static const char *family(int preset)", "}")
-    fam = re.findall(r'preset < (\d+) \? "(\w+)\s*"', fam_src) + [("96", "USR")]
+    fam = re.findall(r'preset < (\d+) \? "(\w+)\s*"', fam_src)
+    last_fam = re.search(r': "(\w+)\s*";', fam_src)
+    if not last_fam:
+        fail("cinema/main.c: family() has no final family")
 
-    def family(i: int) -> str:
+    def family(n: int) -> str:
+        """The family of a preset by its number (0-based)."""
         for limit, name in fam:
-            if i < int(limit):
+            if n < int(limit):
                 return name
-        return "USR"
+        return last_fam.group(1)
+
+    # The table holds the 80 presets of banks 1 to 5, then the 16 of bank 7; between them sit the 16 USER slots
+    # (numbers 81 to 96) that are not in the table, so a table entry from 80 on is preset number + 16.
+    def number(i: int) -> int:
+        return i if i < 80 else i + 16
 
     presets = []
     for i, (name, body, bright) in enumerate(rows):
-        patch = core_values(body) + [fxs.get(i, {}).get(f, 0) for f in fx]
+        patch = (
+            core_values(body)
+            + [fxs.get(i, {}).get(f, 0) for f in fx]
+            + [exs.get(i, {}).get(f, 0) for f in envf + poly]
+        )
+        n0 = number(i)
         presets.append(
             {
-                "n": i + 1,
+                "n": n0 + 1,
                 "name": name,
-                "family": family(i),
-                "bank": i // 16 + 1,
+                "family": family(n0),
+                "bank": n0 // 16 + 1,
                 "bright": int(bright),
                 "patch": patch,
             }
         )
-    if len(presets) != 80:
-        fail(f"expected 80 factory presets, parsed {len(presets)}")
-    init_patch = core_values(init_row.group(1)) + [0] * len(fx)
+    if len(presets) != 96:
+        fail(f"expected 96 factory presets, parsed {len(presets)}")
+    init_patch = core_values(init_row.group(1)) + [0] * (
+        len(fx) + len(envf) + len(poly)
+    )
+    users = []
     for i in range(80, 96):
-        presets.append(
+        users.append(
             {
                 "n": i + 1,
                 "name": f"USER {i - 79:02d}",
@@ -131,6 +158,9 @@ def main() -> None:
                 "patch": init_patch,
             }
         )
+    presets = presets[:80] + users + presets[80:]  # in order of preset number
+    if [p["n"] for p in presets] != list(range(1, 113)):
+        fail("the presets are not numbered 1 to 112")
 
     envs = []
     env_src = block(src, "} ENV[ENVS]", "};")

@@ -22,7 +22,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import panel
 
-PRESETS = (0, 30, 59, 70)  # warm pad, a bell-like patch, oblivion, a retro one
+# warm pad, a bell-like patch, oblivion, a retro one, a supersaw (mono voice limit and custom ADSR) and an acid line
+PRESETS = (0, 30, 59, 70, 96, 104)
 
 JS = """
 const fs = require("fs");

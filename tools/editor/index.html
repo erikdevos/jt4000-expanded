@@ -4,13 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>JT-4000 Cinema editor</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b0d10'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23f5a524' stroke-width='3'/%3E%3Cpath d='M16 16V9' stroke='%23e8eaed' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
 :root {
   --bg: #0e1013; --panel: #171a1f; --panel2: #1d2127; --line: #2a2f37; --line2: #373d47;
   --text: #e8eaed; --muted: #959ca8; --amber: #f5a524; --amber-d: #5a3d0b; --cyan: #4cc2d9; --cyan-d: #124a56;
   --red: #ff6b5e; --green: #5fd08a;
   --f-PAD: #7c9cff; --f-STR: #b48cff; --f-BRS: #ffb454; --f-KEY: #6fd6c5; --f-BAS: #ff7a7a;
-  --f-LED: #ffd966; --f-FX: #8fe388; --f-DRM: #7ec8ff; --f-CIN: #e57ad1; --f-RET: #ff9a5c; --f-USR: #c0c6d0;
+  --f-LED: #ffd966; --f-FX: #8fe388; --f-DRM: #7ec8ff; --f-CIN: #e57ad1; --f-RET: #ff9a5c; --f-USR: #c0c6d0; --f-SUP: #5ad8ff; --f-ACD: #d4f542;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 * { box-sizing: border-box; }
@@ -18,51 +19,49 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 button, select, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
-.app { display: grid; grid-template-rows: 54px auto minmax(0, 1fr) 112px; height: 100vh; min-width: 1100px; }
+.app { display: grid; grid-template-columns: 58px minmax(0, 1fr); grid-template-rows: 40px minmax(0, 1fr) auto; height: 100vh; min-width: 1100px; }
+.app > header { grid-column: 1 / -1; }
+.app > .rail { grid-row: 2 / 4; }
+.app > main { grid-column: 2; grid-row: 2; }
+.app > #dock { grid-column: 2; grid-row: 3; }
 
-/* header */
-header { display: flex; align-items: center; gap: 16px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
-.brand { font-weight: 700; letter-spacing: .04em; white-space: nowrap; }
-.brand small { color: var(--muted); font-weight: 400; letter-spacing: 0; margin-left: 6px; }
-.pager { display: flex; align-items: stretch; gap: 4px; }
-.pager .arrow { width: 32px; background: var(--panel2); border: 1px solid var(--line2); border-radius: 6px; font-size: 16px; }
-.now { display: flex; align-items: baseline; gap: 10px; padding: 4px 14px; background: #0a0c0e; border: 1px solid var(--line2); border-radius: 6px; font-family: var(--mono); min-width: 300px; text-align: left; }
-.now:hover, .pager .arrow:hover { border-color: var(--amber); }
-.now .num { color: var(--amber); font-size: 18px; }
-.now .nm { font-size: 18px; letter-spacing: .06em; }
-.now .fam { color: var(--muted); font-size: 11px; }
+/* header: brand, preset readout (an OLED lookalike), status, load, port */
+header { display: flex; align-items: center; gap: 12px; padding: 0 12px 0 14px; background: #0b0d10; border-bottom: 1px solid var(--line); }
+.brand { font-weight: 700; letter-spacing: .1em; white-space: nowrap; font-size: 14px; }
+.brand b { color: var(--amber); font-weight: 700; margin-left: 7px; }
+.pager { display: flex; align-items: center; gap: 4px; }
+.pager .arrow { width: 24px; height: 26px; background: transparent; border: 1px solid var(--line2); border-radius: 4px; font-size: 16px; line-height: 1; color: var(--muted); padding: 0; }
+.now { display: flex; align-items: center; gap: 10px; padding: 0 12px; height: 26px; background: #05070a; border: 1px solid var(--line2); border-radius: 3px; font-family: var(--mono); min-width: 270px; text-align: left; }
+.now:hover, .pager .arrow:hover { border-color: var(--amber); color: var(--text); }
+.now .num, .now .nm { color: var(--amber); font-size: 14px; }
+.now .nm { letter-spacing: .06em; }
+.now .fam { color: #8a6a2a; font-size: 11px; }
 .now .more { margin-left: auto; color: var(--muted); font-size: 11px; font-family: system-ui, sans-serif; white-space: nowrap; }
 .now > span { white-space: nowrap; }
 @media (max-width: 1300px) { .now .fam, .now .more { display: none; } .now { min-width: 0; } header { gap: 10px; } }
 .chip { font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--amber-d); color: var(--amber); background: #2a1d06; }
 .chip[hidden] { display: none; }
 .spacer { flex: 1; }
+.status { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .conn { display: flex; align-items: center; gap: 8px; }
-.lamp { width: 10px; height: 10px; border-radius: 50%; background: #555c66; }
+.lamp { width: 9px; height: 9px; border-radius: 50%; background: #555c66; }
 .lamp.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
 .lamp.on.sim { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
-.conn select { background: var(--panel2); border: 1px solid var(--line2); border-radius: 5px; padding: 4px 6px; max-width: 160px; }
+.conn select { background: var(--panel2); border: 1px solid var(--line2); border-radius: 5px; padding: 3px 6px; max-width: 150px; font-size: 12px; }
 .btn { background: var(--panel2); border: 1px solid var(--line2); border-radius: 5px; padding: 5px 11px; white-space: nowrap; }
 .btn:hover { border-color: var(--muted); }
 .btn.primary { background: var(--amber); color: #1a1100; border-color: var(--amber); font-weight: 600; }
 .btn.danger:hover { border-color: var(--red); color: var(--red); }
 .btn.sm { padding: 3px 8px; font-size: 12px; }
 .btn[aria-pressed="true"] { background: var(--cyan-d); border-color: var(--cyan); color: var(--text); }
-.cpu { width: 140px; }
-.cpu .bar { height: 8px; background: #0a0c0e; border: 1px solid var(--line); border-radius: 4px; display: flex; overflow: hidden; }
+header .btn { padding: 3px 10px; font-size: 12px; }
+.cpu { width: 104px; }
+.cpu .bar { height: 5px; background: #05070a; border: 1px solid var(--line); border-radius: 3px; display: flex; overflow: hidden; }
 .cpu .bar i { display: block; height: 100%; }
-.cpu .txt { font-family: var(--mono); font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; margin-top: 2px; }
+.cpu .txt { font-family: var(--mono); font-size: 10px; color: var(--muted); display: flex; justify-content: space-between; margin-top: 2px; }
 
-/* info strip */
-.info { display: grid; grid-template-columns: 1.15fr 1.7fr 1.15fr 1fr; gap: 0; background: #12151a; border-bottom: 1px solid var(--line); }
-.ig { padding: 7px 14px 8px; border-right: 1px solid var(--line); min-width: 0; }
-.ig:last-child { border-right: none; }
-.ig h2 { margin-bottom: 5px; }
-.chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .ci { font-family: var(--mono); font-size: 11px; padding: 2px 7px; border: 1px solid var(--line2); border-radius: 4px; background: var(--panel2); white-space: nowrap; }
 .ci b { font-weight: 400; color: var(--muted); margin-right: 5px; font-family: system-ui, sans-serif; }
-.ci.fx { border-color: var(--cyan-d); background: #0f2a31; color: var(--cyan); cursor: pointer; }
-.ci.fx b { color: #7fb4bf; }
 .ci.ok { border-color: #1f5a3a; color: var(--green); }
 .ci.warn { border-color: var(--amber-d); color: var(--amber); }
 .ci.none { color: var(--muted); }
@@ -70,22 +69,69 @@ header { display: flex; align-items: center; gap: 16px; padding: 0 16px; backgro
 h2 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); margin: 0 0 8px; }
 h3 { font-size: 12px; font-weight: 600; margin: 0 0 6px; }
 
-/* banner, tabs */
+/* banner (only for messages that need action), rail (screens) */
 main { overflow: auto; min-width: 0; display: flex; flex-direction: column; }
-.banner { background: #2a1d06; color: #ffd9a0; border-bottom: 1px solid var(--amber-d); padding: 6px 14px; font-size: 12px; }
+.banner { background: #2a1d06; color: #ffd9a0; border-bottom: 1px solid var(--amber-d); padding: 5px 14px; font-size: 12px; }
 .banner[hidden] { display: none; }
-.tabs { display: flex; gap: 2px; padding: 8px 14px 0; border-bottom: 1px solid var(--line); background: var(--bg); position: sticky; top: 0; z-index: 5; }
-.tab { background: transparent; border: 1px solid transparent; border-bottom: none; padding: 7px 18px; border-radius: 6px 6px 0 0; color: var(--muted); white-space: nowrap; }
-.tab[aria-selected="true"] { background: var(--panel); border-color: var(--line); color: var(--text); margin-bottom: -1px; }
-.view { padding: 14px; }
+.rail { background: #0d1014; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; padding: 10px 6px; align-items: center; }
+.tab { position: relative; width: 44px; height: 46px; padding: 17px 0 0; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.tab::before { content: ""; position: absolute; top: 8px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: #3a1c1a; }
+.tab:hover { border-color: var(--muted); }
+.tab[aria-selected="true"] { border-color: var(--amber); color: var(--text); }
+.tab[aria-selected="true"]::before { background: #ff4d3d; box-shadow: 0 0 6px #ff4d3d99; }
+.view { padding: 12px 14px; }
 .view[hidden] { display: none; }
 .tools { display: flex; gap: 6px; align-items: center; justify-content: flex-end; margin: -2px 0 12px; }
 
-.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+/* patch screen: sections side by side like a synth panel */
+.pbar { margin-bottom: 8px; flex-wrap: nowrap; }
+@media (max-width: 1400px) { .pbar #plNote { display: none; } }
+.pbar input[type=text] { width: 120px; }
+.pbar select { max-width: 150px; }
+.pt { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, .85fr) minmax(0, .85fr); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; }
+.pt.fx { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(0, 3fr) minmax(0, 2fr); }
+.sec { padding: 8px 14px 10px; border-right: 1px solid var(--line); min-width: 0; }
+.sec:last-child { border-right: none; }
+.sec h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; color: var(--text); }
+.sec h2::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.led { width: 6px; height: 6px; border-radius: 50%; background: #233036; flex: none; }
+.led.on { background: var(--cyan); box-shadow: 0 0 6px #4cc2d988; }
+.pt .ctls { gap: 9px 4px; }
+.ctls.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ctls.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ctls.c4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pt .knob { width: 50px; height: 50px; }
+.pt .ctl.segctl { display: flex; align-items: center; gap: 10px; }
+.pt .ctl.segctl .lab { width: 64px; flex: none; }
+.pt .ctl.segctl .seg { flex: 1; }
+#g-flt .ctl.sw { grid-column: auto; align-self: center; }
+#g-flt .ctl.sw .lab { flex-direction: column; gap: 7px; text-align: center; }
+#g-env .viz { grid-column: span 3; }
+.sec h2 .tag { font-size: 9px; letter-spacing: 0; text-transform: none; font-weight: 600; color: var(--amber); border: 1px solid #6b4a10; border-radius: 3px; padding: 0 4px; }
+.tag[hidden] { display: none; }
+.viz { grid-column: span 2; align-self: center; }
+.viz canvas { border-radius: 4px; }
+.simonly.off { opacity: .45; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
 .card > h2 { display: flex; justify-content: space-between; align-items: center; }
 .card > h2 span { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 11px; }
-.ctls { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; }
+.ctls { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 10px 6px; align-items: start; }
+.ctl.sw, .ctl.segctl { grid-column: 1 / -1; }
+.knob { width: 46px; height: 46px; margin: 0 auto; cursor: ns-resize; touch-action: none; border-radius: 50%; user-select: none; }
+.knob svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.k-trk, .k-val { fill: none; stroke-width: 4; stroke-linecap: round; }
+.k-trk { stroke: #2b3038; }
+.k-val { stroke: var(--cyan); }
+.k-cap { fill: #1b1f25; stroke: #3a414b; stroke-width: 1; }
+.k-ptr { stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
+.k-fac { fill: var(--amber); opacity: .8; }
+.knob:hover .k-cap, .knob.drag .k-cap { stroke: var(--muted); }
+.knob.drag .k-val { stroke: #7be0f2; }
+.knobctl { text-align: center; min-width: 0; }
+.knobctl .nm { display: block; font-size: 11px; font-weight: 500; color: var(--muted); margin-top: 3px; line-height: 1.2; cursor: help; }
+.knobctl output { display: block; font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.knobctl.active output { color: var(--cyan); }
+.knobctl.mod .nm::after { content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--amber); margin-left: 4px; vertical-align: middle; }
 .ctl { min-width: 0; }
 .ctl .lab { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; gap: 6px; }
 .ctl .lab b { font-weight: 500; cursor: help; }
@@ -113,28 +159,18 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 
 canvas { display: block; width: 100%; background: #0a0c0e; border: 1px solid var(--line); border-radius: 5px; }
 .cap { font-size: 10px; color: var(--muted); margin-top: 3px; }
-.envs { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin-bottom: 8px; }
+.envs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 12px; }
 .envs button { background: var(--panel2); border: 1px solid var(--line2); border-radius: 4px; padding: 2px 0 3px; font-size: 9px; color: var(--muted); font-family: var(--mono); }
-.envs button canvas { border: none; background: transparent; height: 22px; }
+.envs button canvas { border: none; background: transparent; height: 20px; }
+.chips { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
+.chips button { background: var(--panel2); border: 1px solid var(--line2); border-radius: 4px; padding: 1px 0 1px; font-size: 9px; line-height: 1.1; color: var(--muted); font-family: var(--mono); }
+.chips button canvas { display: block; border: none; background: transparent; height: 14px; width: 100%; }
+.chips button[aria-pressed="true"] { border-color: var(--amber); color: var(--amber); background: #2a1d06; }
+.pt .ctl.wavectl { display: block; }
+.pt .ctl.wavectl .lab { display: none; }
 .envs button[aria-pressed="true"] { border-color: var(--amber); color: var(--amber); background: #2a1d06; }
 
-.flow { display: flex; flex-wrap: wrap; align-items: stretch; }
-.flow .stage { display: flex; align-items: center; }
-.flow .stage + .stage::before { content: ""; width: 7px; height: 1px; background: var(--line2); }
-.node { background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px 4px; text-align: left; position: relative; overflow: hidden; }
-.node .nn { font-size: 10px; letter-spacing: .05em; color: var(--muted); display: block; }
-.node .nv { font-family: var(--mono); font-size: 10px; color: #5c6470; display: block; }
-.node i { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--cyan); width: var(--w, 0%); }
-.node.fixed .nn { color: #b7bdc7; }
-.node.on { border-color: var(--cyan); background: #0f2a31; }
-.node.on .nn { color: var(--text); }
-.node.on .nv { color: var(--cyan); }
-.node.anchor { border-style: dashed; }
-.flow-label { font-size: 10px; color: var(--muted); margin: 8px 0 4px; text-transform: uppercase; letter-spacing: .08em; }
-.fxgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.fxgrid h3 { color: var(--cyan); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
-.fxcol { display: grid; gap: 7px; align-content: start; }
-.help { margin-top: 12px; min-height: 40px; padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; color: #c4c9d1; font-size: 12px; }
+.help { margin-top: 0; min-height: 0; padding: 4px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; color: #c4c9d1; font-size: 12px; }
 .help b { color: var(--amber); }
 .mt { margin-top: 12px; }
 
@@ -166,29 +202,33 @@ hr { border: none; border-top: 1px solid var(--line); margin: 12px 0; }
 .rollnote { color: var(--muted); font-size: 11px; margin-top: 6px; }
 .sync .ci { margin-left: 4px; }
 
-/* dock */
-#dock { background: var(--panel); border-top: 1px solid var(--line); padding: 6px 16px; display: grid; grid-template-columns: 1fr 210px; gap: 16px; }
-#dock.sim { grid-template-columns: 1fr 210px 250px; }
-#simBox { display: none; }
-#dock.sim #simBox { display: block; }
-#oled { width: 100%; height: 50px; image-rendering: pixelated; background: #000; border: 1px solid var(--line2); border-radius: 4px; }
-.knobs { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; margin-top: 3px; }
-.knobs label { font-size: 10px; color: var(--muted); display: flex; justify-content: space-between; }
-.knobs input[type=range] { height: 16px; }
-#lvl { height: 3px; background: #0a0c0e; border-radius: 2px; margin-top: 2px; overflow: hidden; }
+/* dock: a low piano and, when the simulator runs, its display and filter knobs */
+#dock { background: #0d1014; border-top: 1px solid var(--line); padding: 5px 14px 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: end; }
+#dock.sim { grid-template-columns: minmax(0, 1fr) auto; }
+.dkbar { display: flex; align-items: center; gap: 10px; margin-bottom: 5px; font-size: 11px; color: var(--muted); }
+.dkbar h2 { margin: 0; }
+.dkbar .seg { width: 150px; }
+.dkbar output { font-family: var(--mono); min-width: 64px; text-align: center; }
+.dkbar .held { margin: 0 0 0 auto; min-height: 0; }
+#piano { position: relative; height: 46px; user-select: none; touch-action: none; }
+#piano.synthmode { width: 440px; }
+.wk, .bk { position: absolute; top: 0; border: 1px solid #000; border-radius: 0 0 3px 3px; padding: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.wk { background: #d9dce0; color: #222; height: 46px; z-index: 1; }
+.bk { background: #14171b; color: #cdd2d9; height: 28px; z-index: 2; }
+.wk.down { background: var(--amber); }
+.bk.down { background: #b97a0e; }
+.wk.synth, .bk.synth { box-shadow: inset 0 -5px 0 var(--cyan); }
+.wk .kn, .bk .kn { font-size: 9px; font-family: var(--mono); pointer-events: none; line-height: 1.1; }
+.wk .kc, .bk .kc { font-size: 9px; opacity: .6; pointer-events: none; padding-bottom: 1px; line-height: 1.1; }
+.wk.zone { background: #cfd6dc; }
+#simBox { display: none; align-items: flex-end; gap: 12px; }
+#dock.sim #simBox { display: flex; }
+#oled { width: 192px; height: 48px; display: block; image-rendering: pixelated; background: #000; border: 1px solid var(--line2); border-radius: 3px; }
+#lvl { height: 3px; background: #05070a; border-radius: 2px; margin-top: 3px; overflow: hidden; }
 #lvl i { display: block; height: 100%; width: 0; background: var(--green); }
-#piano { position: relative; height: 62px; user-select: none; touch-action: none; }
-.wk, .bk { position: absolute; top: 0; border: 1px solid #000; border-radius: 0 0 4px 4px; padding: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
-.wk { background: linear-gradient(#f3f1ec, #cfcbc2); color: #222; height: 62px; z-index: 1; }
-.bk { background: linear-gradient(#34383f, #111317); color: #cdd2d9; height: 38px; z-index: 2; }
-.wk.down { background: linear-gradient(#ffd98c, #f5a524); }
-.bk.down { background: linear-gradient(#f5a524, #a86a00); }
-.wk.synth, .bk.synth { box-shadow: inset 0 -6px 0 var(--cyan); }
-.wk .kn, .bk .kn { font-size: 10px; font-family: var(--mono); padding-bottom: 2px; pointer-events: none; }
-.wk .kc, .bk .kc { font-size: 9px; opacity: .55; pointer-events: none; padding-bottom: 2px; }
-#activity { margin-bottom: 5px; }
-.dockside h2 { margin-bottom: 4px; }
-.held { font-family: var(--mono); font-size: 11px; color: var(--cyan); min-height: 16px; margin-top: 4px; word-break: break-word; }
+.simknobs { display: flex; gap: 6px; }
+.simknobs .knob { width: 38px; height: 38px; }
+.held { font-family: var(--mono); font-size: 11px; color: var(--cyan); word-break: break-word; }
 
 /* modal */
 .modal { position: fixed; inset: 0; background: #000a; z-index: 40; display: flex; align-items: flex-start; justify-content: center; padding: 70px 20px 20px; }
@@ -202,7 +242,7 @@ hr { border: none; border-top: 1px solid var(--line); margin: 12px 0; }
 .fam-btn { font-size: 10px; padding: 1px 7px; border-radius: 9px; border: 1px solid var(--line2); background: transparent; color: var(--muted); font-family: var(--mono); }
 .fam-btn[aria-pressed="true"] { color: #0e1013; background: var(--c); border-color: var(--c); }
 .sheet-b { overflow: auto; padding: 14px; }
-.banks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.banks { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
 .bank h3 { display: flex; justify-content: space-between; color: var(--muted); font-weight: 500; margin-bottom: 6px; }
 .bank h3 b { color: var(--text); font-weight: 600; }
 .tiles { display: grid; gap: 3px; }
@@ -249,109 +289,76 @@ ul.plain li .c { font-family: var(--mono); font-size: 11px; color: var(--cyan); 
 .tl { display: grid; grid-template-columns: 70px 1fr; gap: 3px 10px; font-size: 12px; }
 .tl .dt { font-family: var(--mono); color: var(--muted); font-size: 11px; }
 .note { color: var(--muted); font-size: 12px; margin-top: 8px; }
-.toast { position: fixed; bottom: 128px; left: 50%; transform: translateX(-50%); background: #0a0c0e; border: 1px solid var(--line2); border-radius: 6px; padding: 7px 14px; font-size: 12px; z-index: 60; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.toast { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); background: #0a0c0e; border: 1px solid var(--line2); border-radius: 6px; padding: 7px 14px; font-size: 12px; z-index: 60; opacity: 0; transition: opacity .2s; pointer-events: none; }
 .toast.show { opacity: 1; }
 </style>
 </head>
 <body>
 <div class="app">
   <header>
-    <div class="brand">JT-4000 <small>Cinema editor</small></div>
+    <div class="brand">JT-4000<b>CINEMA</b></div>
     <div class="pager">
       <button class="arrow" id="prevPreset" aria-label="Previous preset">&#8249;</button>
       <button class="now" id="openPresets" aria-haspopup="dialog" aria-label="Choose a preset"><span class="num" id="nowNum">001</span><span class="nm" id="nowName">-</span><span class="fam" id="nowFam"></span><span class="chip" id="modChip" hidden></span><span class="more">Presets &#9662;</span></button>
       <button class="arrow" id="nextPreset" aria-label="Next preset">&#8250;</button>
     </div>
     <div class="spacer"></div>
+    <div class="status" id="status"><span class="lamp" id="lamp"></span><span id="statusTxt">Offline</span></div>
     <div class="cpu" id="cpu" title="Load of the audio interrupt (worst case per 2 ms block)">
       <div class="bar"><i style="background:#6c7bd4"></i><i style="background:#4cc2d9"></i><i style="background:#5fd08a"></i><i style="background:#f5a524"></i></div>
       <div class="txt"><span id="cpuTxt">CPU: no data</span><span id="voiceTxt"></span></div>
     </div>
     <div class="conn">
-      <span class="lamp" id="lamp"></span>
       <select id="portSel" aria-label="MIDI port of the synth"></select>
       <button class="btn primary" id="connectBtn">Connect</button>
       <button class="btn" id="simBtn" aria-pressed="false" title="Run the firmware itself in your browser and hear the sound, without a synth">Simulator</button>
     </div>
   </header>
 
-  <section class="info" id="info" aria-label="Current patch and settings">
-    <div class="ig"><h2>Sound</h2><div class="chips" id="iSound"></div></div>
-    <div class="ig"><h2>Effects on</h2><div class="chips" id="iFx"></div></div>
-    <div class="ig"><h2>Play</h2><div class="chips" id="iPlay"></div></div>
-    <div class="ig"><h2>Sequencer</h2><div class="chips" id="iSeq"></div></div>
-  </section>
+  <nav class="rail" role="tablist" aria-orientation="vertical" aria-label="Screens">
+    <button class="tab" role="tab" id="tab-patch" aria-selected="true" aria-controls="view-patch" aria-label="Patch" title="Patch">Patch</button>
+    <button class="tab" role="tab" id="tab-play" aria-selected="false" aria-controls="view-play" aria-label="Play" title="Play: scale, chords, arpeggiator">Play</button>
+    <button class="tab" role="tab" id="tab-seq" aria-selected="false" aria-controls="view-seq" aria-label="Sequencer" title="Sequencer">Seq</button>
+    <button class="tab" role="tab" id="tab-inv" aria-selected="false" aria-controls="view-inv" aria-label="Inventory" title="Inventory: what is in the firmware">Inv</button>
+  </nav>
 
   <main>
-    <div class="banner" id="banner" hidden></div>
-    <div class="tabs" role="tablist">
-      <button class="tab" role="tab" id="tab-patch" aria-selected="true" aria-controls="view-patch">Patch</button>
-      <button class="tab" role="tab" id="tab-play" aria-selected="false" aria-controls="view-play">Play</button>
-      <button class="tab" role="tab" id="tab-seq" aria-selected="false" aria-controls="view-seq">Sequencer</button>
-      <button class="tab" role="tab" id="tab-inv" aria-selected="false" aria-controls="view-inv">Inventory</button>
-    </div>
+    <div class="banner" id="banner" role="status" hidden></div>
 
     <section class="view" id="view-patch" role="tabpanel" aria-labelledby="tab-patch">
-      <div class="tools">
-        <button class="btn" id="btnSave" title="Save this preset's tweaks in the synth (kept after power-off)">Save to synth</button>
-        <button class="btn" id="btnReload" title="Load the preset again: saved or factory values">Reload preset</button>
-        <button class="btn danger" id="btnFactory" title="Erase this preset's saved tweaks">Reset to factory</button>
-        <button class="btn" id="btnExport" title="Save this patch as a file">Export</button>
-        <button class="btn" id="btnImport" title="Load a patch file into the current preset">Import</button>
-        <input type="file" id="fileIn" accept=".json,application/json" hidden>
-      </div>
-      <div class="srow" style="margin-bottom:12px">
+      <div class="srow pbar">
         <span class="lbl">LIBRARY</span>
         <select id="plSel" aria-label="Saved patches"></select>
         <button class="btn sm" id="plLoad" title="Load the patch into the current preset slot of the synth or simulator. Use Save to synth to keep it there.">Load</button>
         <button class="btn sm danger" id="plDel">Delete</button>
         <span class="gap"></span>
-        <input type="text" id="plName" placeholder="Name of this patch" aria-label="Name of the patch" maxlength="40">
-        <button class="btn sm" id="plSave" title="Keep the patch as it is now, in this browser">Save in browser</button>
-        <span class="gap"></span>
-        <button class="btn sm" id="plExport" title="Save the whole library as a file, as a backup">Export library</button>
-        <button class="btn sm" id="plImport" title="Add the patches of a library file">Import library</button>
+        <input type="text" id="plName" placeholder="Name this patch" aria-label="Name of the patch" maxlength="40">
+        <button class="btn sm" id="plSave" title="Keep the patch as it is now, in this browser">Save</button>
+        <button class="btn sm" id="plExport" title="Save the whole library as a file, as a backup">Export all</button>
+        <button class="btn sm" id="plImport" title="Add the patches of a library file">Import all</button>
         <input type="file" id="plFile" accept=".json,application/json" hidden>
         <span class="hint" id="plNote"></span>
+        <span class="spacer"></span>
+        <button class="btn sm" id="btnSave" title="Save this preset's tweaks in the synth (kept after power-off)">Save to synth</button>
+        <button class="btn sm" id="btnReload" title="Load the preset again: saved or factory values">Reload</button>
+        <button class="btn sm danger" id="btnFactory" title="Erase this preset's saved tweaks and go back to the factory values">Reset</button>
+        <button class="btn sm" id="btnExport" title="Save this patch as a file">Export</button>
+        <button class="btn sm" id="btnImport" title="Load a patch file into the current preset">Import</button>
+        <input type="file" id="fileIn" accept=".json,application/json" hidden>
       </div>
-      <div class="grid3">
-        <div class="card">
-          <h2>Oscillators <span id="scopeInfo"></span></h2>
-          <canvas id="scope" data-h="64"></canvas>
-          <div class="cap" style="margin-bottom:8px">Schematic: osc A + osc B at the chosen interval + sub</div>
-          <div class="ctls" id="g-osc"></div>
-        </div>
-        <div class="card">
-          <h2>Envelope and filter <span id="envInfo"></span></h2>
-          <div class="envs" id="envPick"></div>
-          <canvas id="envCanvas" data-h="64"></canvas>
-          <div class="cap">Base values; the real time shifts with velocity</div>
-          <div class="ctls" style="margin-top:8px" id="g-env"></div>
-        </div>
-        <div class="card">
-          <h2>Motion and pitch</h2>
-          <div class="ctls" id="g-mod"></div>
-        </div>
+      <div class="pt">
+        <div class="sec"><h2><i class="led on"></i>Oscillators</h2><div class="ctls c4" id="g-osc"></div></div>
+        <div class="sec"><h2><i class="led on"></i>Amp envelope<span class="tag" id="envTag" hidden>custom</span></h2><div class="envs" id="envPick"></div><div class="ctls c4" id="g-env"></div></div>
+        <div class="sec"><h2><i class="led" id="led-env"></i>Filter</h2><div class="ctls c3" id="g-flt"></div></div>
+        <div class="sec"><h2><i class="led" id="led-mod"></i>Motion and pitch</h2><div class="ctls c3" id="g-mod"></div></div>
       </div>
-
-      <div class="card mt">
-        <h2>Signal path <span>per voice, then together, then the synth's analog filter</span></h2>
-        <div class="flow-label" style="margin-top:0">Voice (8x)</div>
-        <div class="flow" id="flowVoice"></div>
-        <div class="flow-label">Effects on the mix</div>
-        <div class="flow" id="flowMix"></div>
+      <div class="pt fx">
+        <div class="sec"><h2><i class="led" id="led-dist"></i>Distortion</h2><div class="ctls c2" id="g-dist"></div></div>
+        <div class="sec"><h2><i class="led" id="led-modfx"></i>Modulation</h2><div class="ctls c3" id="g-modfx"></div></div>
+        <div class="sec"><h2><i class="led" id="led-echo"></i>Echo</h2><div class="ctls c3" id="g-echo"></div></div>
+        <div class="sec"><h2><i class="led" id="led-space"></i>Space and master</h2><div class="ctls c2" id="g-space"></div></div>
       </div>
-
-      <div class="card mt">
-        <h2>Effects <span>everything at 0 is off</span></h2>
-        <div class="fxgrid">
-          <div class="fxcol"><h3>Distortion</h3><div class="fxcol" id="g-dist"></div></div>
-          <div class="fxcol"><h3>Modulation</h3><div class="fxcol" id="g-modfx"></div></div>
-          <div class="fxcol"><h3>Echo</h3><div class="fxcol" id="g-echo"></div></div>
-          <div class="fxcol"><h3>Space and master</h3><div class="fxcol" id="g-space"></div></div>
-        </div>
-      </div>
-      <div class="help" id="help">Hover a control for an explanation. Double-click a name to reset the value to this preset's factory value.</div>
+      <div class="help" id="help">Hover a control for an explanation. Double-click a knob, or its name, to reset it to this preset's factory value.</div>
     </section>
 
     <section class="view" id="view-play" role="tabpanel" aria-labelledby="tab-play" hidden>
@@ -453,22 +460,21 @@ ul.plain li .c { font-family: var(--mono); font-size: 11px; color: var(--cyan); 
 
   <div id="dock">
     <div>
-      <canvas id="activity" data-h="22" aria-label="Notes sounding now"></canvas>
-      <div id="piano" aria-label="The synth's touch keys, playable"></div>
-    </div>
-    <div class="dockside">
-      <h2>Keys</h2>
-      <div class="hint">Click, or play with A S D F G H J K L ; and E R Y U I P.</div>
-      <div class="row" style="margin-top:4px"><button class="btn sm" id="octDown" aria-label="Octave down">-</button><output id="octOut" style="font-family:var(--mono);min-width:70px;text-align:center">octave 0</output><button class="btn sm" id="octUp" aria-label="Octave up">+</button></div>
-      <div class="held" id="held"></div>
+      <div class="dkbar">
+        <h2>Keys</h2>
+        <div class="seg" id="kmode" role="group" aria-label="Keyboard layout"><button data-m="piano" aria-pressed="true" title="A normal keyboard, chromatic. Plays notes on the synth or simulator.">Piano</button><button data-m="synth" aria-pressed="false" title="The synth's 16 touch keys, with scale and chord applied">Synth keys</button></div>
+        <button class="btn sm" id="octDown" aria-label="Octave down">-</button><output id="octOut">octave 0</output><button class="btn sm" id="octUp" aria-label="Octave up">+</button>
+        <span class="hint" id="keyHint"></span>
+        <span class="held" id="held"></span>
+      </div>
+      <div id="piano" aria-label="Keyboard, playable with the mouse or the computer keys"></div>
     </div>
     <div id="simBox" aria-label="Simulator of the synth">
-      <canvas id="oled" width="128" height="32" aria-label="Display of the synth"></canvas>
-      <div class="knobs">
-        <label for="knobCut">Cutoff <span>analog filter</span></label><label for="knobRes">Resonance</label>
-        <input type="range" id="knobCut" min="0" max="4095" value="4095"><input type="range" id="knobRes" min="0" max="4095" value="0">
+      <div>
+        <canvas id="oled" width="128" height="32" aria-label="Display of the synth"></canvas>
+        <div id="lvl" title="Output level of the simulator"><i></i></div>
       </div>
-      <div id="lvl" title="Output level of the simulator"><i></i></div>
+      <div class="simknobs" id="simKnobs"></div>
     </div>
   </div>
 </div>
@@ -488,7 +494,7 @@ ul.plain li .c { font-family: var(--mono); font-size: 11px; color: var(--cyan); 
       <div id="pmBanksView"><div class="banks" id="banks"></div></div>
       <div id="pmMapView" hidden>
         <div class="legend">
-          <span>All 96 presets side by side: each row a preset, each column a parameter.</span>
+          <span>All presets side by side: each row a preset, each column a parameter.</span>
           <span>low<span class="sw"></span>high</span>
           <span>Click a row to load the preset.</span>
         </div>
@@ -506,6 +512,8 @@ ul.plain li .c { font-family: var(--mono); font-size: 11px; color: var(--cyan); 
 const D = window.CINEMA;
 if (!D) { document.body.innerHTML = "<p style='padding:20px'>data.js is missing. Run <code>uv run tools/cinema_data.py</code> and reload the page.</p>"; return; }
 const F = D.fields, IDX = Object.fromEntries(F.map((f, i) => [f, i]));
+const NF = F.length, NLOW = 34, CC_PATCH_HI = 62;     /* fields 0 to 33 sit at CC 20 to 53, the five envelope fields at CC 62 to 66 */
+const ccOf = i => i < NLOW ? CC_PATCH + i : CC_PATCH_HI + i - NLOW;
 const CC_PATCH = 20, CC_SETUP = 54, CC_TEMPO = 60, CC_TRANSPORT = 61, CC_STEP = 70, CC_CMD = 100;
 const NOTE = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const BLACK = [1, 3, 6, 8, 10];
@@ -521,8 +529,8 @@ const el = (tag, attrs = {}, ...kids) => {
   for (const k of kids) if (k != null) e.append(k);
   return e;
 };
-const FAMILY_NAMES = { PAD: "Pads", STR: "Strings", BRS: "Brass", KEY: "Keys", BAS: "Bass", LED: "Leads", FX: "Effects", DRM: "Dream", CIN: "Cinematic", RET: "Retro", USR: "User" };
-const BANK_NAMES = ["Orchestra", "Keys, bass, leads", "Dream", "Cinematic", "Retro 80s", "User"];
+const FAMILY_NAMES = { PAD: "Pads", STR: "Strings", BRS: "Brass", KEY: "Keys", BAS: "Bass", LED: "Leads", FX: "Effects", DRM: "Dream", CIN: "Cinematic", RET: "Retro", USR: "User", SUP: "Supersaw", ACD: "Acid" };
+const BANK_NAMES = ["Orchestra", "Keys, bass, leads", "Dream", "Cinematic", "Retro 80s", "User", "Supersaw and acid"];
 const famVar = f => `var(--f-${f.trim()})`;
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
@@ -531,22 +539,40 @@ const store = {
 
 /* ---------- parameter metadata ---------- */
 const MAX = Object.fromEntries(F.map(f => [f, 100]));
-Object.assign(MAX, { wave: 2, env: 7, fenv_on: 1, motion_on: 1, interval: 24 });
+Object.assign(MAX, { wave: D.waves.length - 1, voices: 8, env: 7, fenv_on: 1, motion_on: 1, interval: 24, ecustom: 1 });
+/* The envelope times: 1 ms at 0 to 5 s at 100, on a log scale. The firmware uses the same curve. */
+const envMs = v => Math.pow(2, v * 0.122877);
+const envKnobOf = t => clamp(Math.round(Math.log2(Math.max(t, 1)) / 0.122877), 0, 100);
+const ENVK = ["eatk", "edec", "esus", "erel"];
+const envShape = i => { const e = D.envs[i]; return [envKnobOf(e.attack), envKnobOf(e.decay), Math.round(e.sustain * 100), envKnobOf(e.release)]; };
+/* What the four envelope knobs show: the numbers of the patch when custom, else those of the preset shape. */
+const envKnobValue = (key, patch = S.patch) => patch[IDX.ecustom] ? patch[IDX[key]] : envShape(patch[IDX.env])[ENVK.indexOf(key)];
+const ampEnv = () => {
+  const p = S.patch;
+  if (p[IDX.ecustom]) return { a: envMs(p[IDX.eatk]), d: envMs(p[IDX.edec]), s: p[IDX.esus] / 100, r: envMs(p[IDX.erel]), custom: true };
+  const e = D.envs[p[IDX.env]]; return { a: e.attack, d: e.decay, s: e.sustain, r: e.release, custom: false };
+};
 const ms = v => v < 1000 ? `${Math.round(v)} ms` : `${(v / 1000).toFixed(1)} s`;
 const off = v => v === 0 ? "off" : String(v);
 const P = {
-  wave: { l: "Waveform", h: "The waveform of both oscillators. Only square waves use PWM." },
-  detune: { l: "Detune", h: "How far oscillators A and B are detuned against each other: the wider the ensemble sounds. On the synth: hold OSC and turn SELECT." },
+  wave: { l: "Waveform", h: "The waveform of both oscillators. Hover a shape to hear about it. Only the square wave uses PWM. On the synth: tap OSC." },
+  detune: { l: "Detune", h: "How far oscillators A and B are detuned against each other: the wider the ensemble sounds. With the supersaw it spreads all seven saws. On the synth: hold OSC and turn SELECT." },
   sub: { l: "Sub", h: "Amount of the triangle sub oscillator." },
   interval: { l: "Osc B interval", min: 12, f: v => v === 12 ? "unison" : v === 19 ? "fifth" : v === 24 ? "octave" : `+${v - 12} st`, h: "Oscillator B sits this many semitones above A. A fifth or octave on top opens up a pad." },
   noise: { l: "Noise", f: off, h: "NOISE: white noise in every voice, before the filter. Breath, wind and air." },
   pwm: { l: "PWM", f: off, h: "PWM: pulse width modulation of the square wave (square only): the string machine sound." },
   sync: { l: "Sync", f: off, h: "SYNC: oscillator B is hard-synced to A and swept up by the filter envelope: the tearing sync lead sound." },
-  env: { l: "Envelope", h: "Shape of the amplitude envelope. On the synth: tap AMP." },
+  env: { l: "Envelope", h: "The envelope preset. Picking one fills the four envelope knobs with its values. On the synth: tap AMP." },
+  voices: { l: "Voices", f: v => v === 1 ? "mono" : String(v), h: "How many notes can sound at once, 1 to 8. 1 is a mono synth: the last note wins, a new note while one is held slides to it with no new attack, and letting go goes back to the note still held. A supersaw with 3 or 4 voices takes about what 8 voices of anything else do. Set it in the editor; on the synth it is stored with the preset." },
+  ecustom: { l: "Custom envelope", f: v => v ? "custom" : "preset", h: "On when the four envelope knobs are used instead of a preset." },
+  eatk: { l: "Attack", f: v => ms(envMs(v)), h: "Attack: how long a note takes to reach full level, 1 ms to 5 s. Turning an envelope knob starts from the preset's own values and makes the envelope custom. Double-click for the preset's value." },
+  edec: { l: "Decay", f: v => ms(envMs(v)), h: "Decay: how long the level takes to fall from the peak to the sustain level, 1 ms to 5 s." },
+  esus: { l: "Sustain", f: v => v + "%", h: "Sustain: the level a held note stays at, as a percentage of the peak. At 0% the note dies away while the key is down." },
+  erel: { l: "Release", f: v => ms(envMs(v)), h: "Release: how long the sound takes to fade after the key is released, 1 ms to 5 s." },
   time: { l: "Envelope time", f: v => `x${Math.pow(2, (v - 50) * 0.04).toFixed(2)}`, h: "Scales attack and release from 0.25 to 4 times. On the synth: hold AMP and turn SELECT." },
   fenv_on: { l: "Filter envelope", h: "Filter envelope on or off. On the synth: tap FILTER." },
   fenv_amt: { l: "Filter env amount", h: "How far the filter envelope opens the filter. On the synth: hold FILTER and turn SELECT." },
-  fdec: { l: "Filter decay", f: v => v === 0 ? "follows amp" : String(v), h: "0: the filter follows the amplitude (pads, brass swells). Otherwise the filter falls back by itself, from 1 fast to 100 slow: the percussive bass, pizzicato and stab." },
+  fdec: { l: "Filter decay", f: v => v === 0 ? "with amp" : String(v), h: "0: the filter follows the amplitude (pads, brass swells). Otherwise the filter falls back by itself, from 1 fast to 100 slow: the percussive bass, pizzicato and stab." },
   pmod: { l: "Poly-mod", f: v => v === 50 ? "none" : (v > 50 ? "+" : "") + (v - 50), h: "The filter envelope also bends the pitch of oscillator A. Above 50 the note starts too high (a zap that falls), below too low (brass that scoops up). Only works with filter decay above 0." },
   motion_on: { l: "Motion", h: "Vibrato and a slow filter breathing on or off. On the synth: tap LFO." },
   motion: { l: "Motion amount", h: "How much vibrato and filter motion. On the synth: hold LFO and turn SELECT." },
@@ -575,7 +601,7 @@ const fmt = k => P[k].f || (v => String(v));
 /* ---------- state ---------- */
 const S = {
   midi: null, out: null, inp: null, live: false, preset: 0,
-  patch: new Uint8Array(34), setup: { scale: 0, root: 0, chord: 0, arp: 0, rate: 1, oct: 0, bpm: 86 },
+  patch: new Uint8Array(NF), setup: { scale: 0, root: 0, chord: 0, arp: 0, rate: 1, oct: 0, bpm: 86 },
   synth: { steps: new Uint8Array(16), bpm: 86, known: false }, running: false, oct: 0, localEdit: {},
   held: new Map(), synthNotes: new Set(), diag: null,
 };
@@ -584,7 +610,7 @@ const factoryPatch = n => D.presets[n].patch;
 /* ---------- MIDI ---------- */
 const pending = new Map();
 let flushTimer = 0;
-function rawSend(bytes) { if (S.live && S.out) { try { S.out.send(bytes); } catch (e) { toast("MIDI-fout: " + e.message); } } }
+function rawSend(bytes) { if (S.live && S.out) { try { S.out.send(bytes); } catch (e) { toast("MIDI error: " + e.message); } } }
 function sendCC(cc, v) { pending.set(cc, v); if (!flushTimer) flushTimer = setTimeout(flush, 18); }
 function flush() { flushTimer = 0; for (const [cc, v] of pending) rawSend([0xB0, cc, v]); pending.clear(); }
 function sendNow(cc, v) { pending.delete(cc); rawSend([0xB0, cc, v]); }
@@ -629,11 +655,14 @@ async function selectPort() {
 function setLive(on) {
   S.live = on;
   $("#lamp").className = "lamp " + (on ? (sim.on ? "on sim" : "on") : "");
+  $("#statusTxt").textContent = on ? (sim.on ? "Simulator" : "Synth") : "Offline";
+  $("#status").title = on ? "" : OFFLINE;
+  document.querySelectorAll(".simonly").forEach(e => e.classList.toggle("off", !sim.on));
   $("#connectBtn").textContent = on && !sim.on ? "Refresh" : "Connect";
   $("#simBtn").setAttribute("aria-pressed", String(sim.on));
   $("#dock").classList.toggle("sim", sim.on);
   if (!on && !$("#banner").textContent) setBanner(OFFLINE);
-  renderSeq(); renderInfo(); drawActivity();
+  renderSeq(); drawActivity();
 }
 
 /* ---------- simulator: the firmware itself, in an AudioWorklet (sim-worklet.js, cinema.wasm) ---------- */
@@ -687,14 +716,15 @@ function mirrorToSim() {
   const now = performance.now();
   S.localEdit.preset = now;
   rawSend([0xC0, S.preset]);
-  for (let i = 0; i < 34; i++) { S.localEdit["p" + i] = now; rawSend([0xB0, CC_PATCH + i, S.patch[i]]); }
+  sendOrder().forEach(i => { S.localEdit["p" + i] = now; rawSend([0xB0, ccOf(i), S.patch[i]]); });
   ["scale", "root", "chord", "arp", "rate", "oct"].forEach((k, n) => { S.localEdit["s" + k] = now; rawSend([0xB0, CC_SETUP + n, S.setup[k]]); });
   for (let i = 0; i < 16; i++) { S.localEdit["t" + i] = now; rawSend([0xB0, CC_STEP + i, seq.pat.steps[i]]); }
   rawSend([0xB0, CC_TEMPO, seq.pat.bpm - 60]);
   S.synth.known = false;
   rawSend([0xB0, CC_CMD, 1]);
 }
-function sendKnobs() { if (sim.node) sim.node.port.postMessage({ input: [0, 0, 0, +$("#knobCut").value, +$("#knobRes").value, 0] }); }
+const simK = { cut: 4095, res: 0 };
+function sendKnobs() { if (sim.node) sim.node.port.postMessage({ input: [0, 0, 0, simK.cut, simK.res, 0] }); }
 const oledCtx = () => $("#oled").getContext("2d");
 function drawOled(px) {
   const g = oledCtx(), img = g.createImageData(128, 32);
@@ -707,11 +737,12 @@ function drawLevel() {
   let pk = 0; for (const v of buf) pk = Math.max(pk, Math.abs(v));
   $("#lvl i").style.width = Math.min(100, pk * 130) + "%";
 }
-function setBanner(t) { const b = $("#banner"); b.textContent = t; b.hidden = !t; }
+/* The plain "offline" notice lives in the status tooltip; the banner is for messages that need action. */
+function setBanner(t) { const b = $("#banner"), quiet = t === OFFLINE; b.textContent = quiet ? "" : t; b.hidden = quiet || !t; }
 
 function onMessage(m) {
   if (m[0] === 0xF0 && m[1] === 0x7D) {
-    if (m[2] === 0x02 && m.length >= 63) onDump(m);
+    if (m[2] === 0x02 && m.length >= 4 + NF + 6 + 1 + 16 + 2) onDump(m);
     else if (m[2] === 0x01 && m.length >= 26) onDiag(m);
     else if (m[2] === 0x03 && m.length >= 7) { S.diag = { peak: m[3], voices: m[4], shed: m[5], sec: [], at: performance.now() }; drawCpu(); }
     return;
@@ -725,12 +756,12 @@ function onDump(m) {
   const now = performance.now(), fresh = k => !(S.localEdit[k] > now - 600);
   if (m[3] !== S.preset && !fresh("preset")) return;      /* a dump from before the synth saw our program change */
   if (m[3] !== S.preset) { S.preset = m[3]; }
-  for (let i = 0; i < 34; i++) if (fresh("p" + i)) S.patch[i] = m[4 + i];
-  const st = S.setup;
-  ["scale", "root", "chord", "arp", "rate", "oct"].forEach((k, i) => { if (fresh("s" + k)) st[k] = m[38 + i]; });
-  st.bpm = 60 + m[44];
-  S.synth.bpm = 60 + m[44]; S.synth.steps = Uint8Array.from(m.slice(45, 61)); S.synth.known = true;
-  S.running = !!m[61];
+  for (let i = 0; i < NF; i++) if (fresh("p" + i)) S.patch[i] = m[4 + i];
+  const st = S.setup, at = 4 + NF;
+  ["scale", "root", "chord", "arp", "rate", "oct"].forEach((k, i) => { if (fresh("s" + k)) st[k] = m[at + i]; });
+  st.bpm = 60 + m[at + 6];
+  S.synth.bpm = 60 + m[at + 6]; S.synth.steps = Uint8Array.from(m.slice(at + 7, at + 23)); S.synth.known = true;
+  S.running = !!m[at + 23];
   if (!seq.stored) { seq.pat.steps = Uint8Array.from(S.synth.steps); seq.pat.bpm = S.synth.bpm; seq.stored = true; savePat(); }
   refreshAll();
 }
@@ -747,87 +778,157 @@ function setParam(key, v, fromUser = true) {
   const i = IDX[key];
   v = clamp(Math.round(v), P[key].min || 0, MAX[key]);
   S.patch[i] = v;
-  if (fromUser) { S.localEdit["p" + i] = performance.now(); sendCC(CC_PATCH + i, v); }
-  refreshParam(key); drawViz(); renderHeader(); renderInfo();
+  if (fromUser) { S.localEdit["p" + i] = performance.now(); sendCC(ccOf(i), v); }
+  refreshParam(key); drawViz(); renderHeader();
 }
 function setSetup(key, v) {
   const n = ["scale", "root", "chord", "arp", "rate", "oct"].indexOf(key);
   S.setup[key] = v; S.localEdit["s" + key] = performance.now();
-  sendNow(CC_SETUP + n, v); refreshSetup(); renderInfo();
+  sendNow(CC_SETUP + n, v); refreshSetup();
 }
 function loadPreset(n) {
-  n = (n + 96) % 96;
+  const NP = D.presets.length;
+  n = (n + NP) % NP;
   S.preset = n; S.localEdit.preset = performance.now();
   S.patch.set(factoryPatch(n));
-  for (let i = 0; i < 34; i++) delete S.localEdit["p" + i];
+  for (let i = 0; i < NF; i++) delete S.localEdit["p" + i];
   rawSend([0xC0, n]); rawSend([0xB0, CC_CMD, 1]);      /* then ask what the synth really loaded: saved tweaks count */
   refreshAll();
 }
-function applyPatchBytes(arr) {
-  arr.forEach((v, i) => { S.patch[i] = clamp(v, i === IDX.interval ? 12 : 0, MAX[F[i]]); S.localEdit["p" + i] = performance.now(); sendNow(CC_PATCH + i, S.patch[i]); });
+/* The order the fields go to the synth in: the custom envelope switch last, so a patch never plays with half its numbers. */
+function sendOrder() { const o = [...F.keys()].filter(i => i !== IDX.ecustom); o.push(IDX.ecustom); return o; }
+function applyPatchBytes(arr) {      /* a patch of the 34 fields of the earlier firmware is padded: no custom envelope */
+  sendOrder().forEach(i => { S.patch[i] = clamp(arr[i] ?? 0, i === IDX.interval ? 12 : 0, MAX[F[i]]); S.localEdit["p" + i] = performance.now(); sendNow(ccOf(i), S.patch[i]); });
   refreshAll();
 }
 
 /* ---------- controls ---------- */
 const refs = {};
+/* A rotary knob: drag up or down (shift for fine), arrow keys, mouse wheel while focused, double-click to reset. */
+function makeKnob(min, max, label, onChange, onReset) {
+  const k = el("div", { class: "knob", role: "slider", tabindex: 0, "aria-label": label, "aria-valuemin": min, "aria-valuemax": max });
+  k.innerHTML = '<svg viewBox="0 0 46 46" aria-hidden="true"><circle class="k-trk" cx="23" cy="23" r="18" pathLength="100" stroke-dasharray="75 100" transform="rotate(135 23 23)"/>'
+    + '<circle class="k-val" cx="23" cy="23" r="18" pathLength="100" stroke-dasharray="0 100" transform="rotate(135 23 23)"/><circle class="k-cap" cx="23" cy="23" r="12"/>'
+    + '<g class="k-rot"><line class="k-ptr" x1="23" y1="20" x2="23" y2="12"/></g><circle class="k-fac" cx="23" cy="2.4" r="1.6"/></svg>';
+  const arc = k.querySelector(".k-val"), rot = k.querySelector(".k-rot"), fac = k.querySelector(".k-fac");
+  const frac = v => (v - min) / (max - min), ang = v => -135 + 270 * frac(v);
+  let value = min, drag = null;
+  const unit = Math.max(1, Math.round((max - min) / 100));     /* one keyboard or wheel step: 1 for a 0-100 knob, about 1 % for a wider one */
+  k.addEventListener("pointerdown", e => {
+    if (e.button) return; e.preventDefault(); k.focus();
+    try { k.setPointerCapture(e.pointerId); } catch { /* no active pointer: the drag just does not start */ }
+    drag = { y: e.clientY, v: value }; k.classList.add("drag");
+  });
+  k.addEventListener("pointermove", e => { if (drag) onChange(drag.v + (drag.y - e.clientY) * (max - min) / (e.shiftKey ? 700 : 150)); });
+  const end = () => { drag = null; k.classList.remove("drag"); };
+  k.addEventListener("pointerup", end); k.addEventListener("pointercancel", end);
+  k.addEventListener("dblclick", () => onReset());
+  k.addEventListener("wheel", e => { if (document.activeElement !== k) return; e.preventDefault(); onChange(value + (e.deltaY < 0 ? 1 : -1) * unit * (e.shiftKey ? 10 : 1)); }, { passive: false });
+  k.addEventListener("keydown", e => {
+    const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key];
+    if (d !== undefined) { e.preventDefault(); onChange(value + d * unit * (e.shiftKey ? 10 : 1)); }
+    else if (e.key === "Home") { e.preventDefault(); onChange(min); } else if (e.key === "End") { e.preventDefault(); onChange(max); }
+  });
+  return {
+    el: k,
+    update(v, factory, text) {
+      value = v;
+      arc.setAttribute("stroke-dasharray", `${(75 * frac(v)).toFixed(2)} 100`);
+      rot.setAttribute("transform", `rotate(${ang(v).toFixed(1)} 23 23)`);
+      fac.setAttribute("transform", `rotate(${ang(factory).toFixed(1)} 23 23)`);
+      k.setAttribute("aria-valuenow", v); k.setAttribute("aria-valuetext", text);
+    },
+  };
+}
 function makeCtl(key, opts = {}) {
   const p = P[key], max = MAX[key], i = IDX[key];
   const wrap = el("div", { class: "ctl" });
   const out = el("output", { text: "" });
-  const lab = el("div", { class: "lab" }, el("b", { text: p.l }), out);
-  wrap.append(lab);
-  let input;
-  if (opts.type === "switch") {
-    wrap.classList.add("sw");
-    input = el("button", { class: "switch", role: "switch", "aria-label": p.l, onclick: () => setParam(key, S.patch[i] ? 0 : 1) });
-    lab.append(input); out.remove();
-  } else if (opts.type === "seg") {
-    input = el("div", { class: "seg", role: "group", "aria-label": p.l });
-    opts.options.forEach(([val, text]) => input.append(el("button", { "data-v": val, text, onclick: () => setParam(key, val) })));
-    wrap.append(input);
+  const isEnv = ENVK.includes(key);
+  const reset = isEnv ? () => setEnvKnob(key, envKnobValue(key, factoryPatch(S.preset))) : () => setParam(key, factoryPatch(S.preset)[i]);
+  let input, knob = null, name;
+  if (opts.type === "switch" || opts.type === "seg") {
+    name = el("b", { text: p.l });
+    const lab = el("div", { class: "lab" }, name, out);
+    wrap.append(lab);
+    if (opts.type === "switch") {
+      wrap.classList.add("sw");
+      input = el("button", { class: "switch", role: "switch", "aria-label": p.l, onclick: () => setParam(key, S.patch[i] ? 0 : 1) });
+      lab.append(input); out.remove();
+    } else {
+      wrap.classList.add("segctl");
+      input = el("div", { class: opts.thumbs ? "chips" : "seg", role: "group", "aria-label": p.l });
+      opts.options.forEach(([val, text, tip]) => {
+        const b = el("button", { "data-v": val, onclick: () => setParam(key, val) });
+        if (opts.thumbs) {
+          const c = el("canvas", { width: 72, height: 14 });
+          b.append(c, text); b.title = tip || text; b.setAttribute("aria-label", (tip ? tip.split(":")[0] : text));
+          const g = c.getContext("2d"); g.lineWidth = 1.5; g.strokeStyle = "#959ca8"; g.beginPath();
+          for (let x = 0; x <= 72; x++) { const y = 7 - wave(val, x / 72) * 5.5; x ? g.lineTo(x, y) : g.moveTo(x, y); }
+          g.stroke();
+        } else b.textContent = text;
+        input.append(b);
+      });
+      if (opts.thumbs) wrap.classList.add("wavectl");
+      wrap.append(input);
+    }
   } else {
-    input = el("input", { type: "range", min: p.min || 0, max, step: 1, "aria-label": p.l });
-    input.addEventListener("input", () => setParam(key, +input.value));
-    wrap.append(input);
+    knob = makeKnob(key === "voices" ? 1 : p.min || 0, max, p.l, v => isEnv ? setEnvKnob(key, v) : setParam(key, key === "voices" ? (v >= 7.5 ? 0 : Math.max(1, Math.round(v))) : v), reset);
+    input = knob.el; name = el("b", { class: "nm", text: p.l });
+    wrap.classList.add("knobctl"); wrap.append(knob.el, name, out);
   }
-  lab.firstChild.addEventListener("dblclick", () => setParam(key, factoryPatch(S.preset)[i]));
+  name.addEventListener("dblclick", reset);
   const hover = () => { $("#help").replaceChildren(el("b", { text: p.l + ": " }), p.h); wrap.classList.add("focus"); };
   const unhover = () => wrap.classList.remove("focus");
   wrap.addEventListener("pointerenter", hover); wrap.addEventListener("pointerleave", unhover);
   wrap.addEventListener("focusin", hover); wrap.addEventListener("focusout", unhover);
-  refs[key] = { wrap, input, out, type: opts.type || "range" };
+  refs[key] = { wrap, input, out, knob, type: opts.type || "range" };
   return wrap;
 }
 function refreshParam(key) {
   const r = refs[key]; if (!r) return;
-  const i = IDX[key], v = S.patch[i];
+  const i = IDX[key], isEnv = ENVK.includes(key);
+  const shown = x => key === "voices" ? (x || 8) : x;      /* 0 in the patch means all eight */
+  const v = isEnv ? envKnobValue(key) : shown(S.patch[i]), fv = isEnv ? envKnobValue(key, factoryPatch(S.preset)) : shown(factoryPatch(S.preset)[i]);
   if (r.type === "range") {
-    r.input.value = v;
-    const lo = P[key].min || 0; r.input.style.setProperty("--p", ((v - lo) * 100 / (MAX[key] - lo)) + "%");
-    r.out.textContent = fmt(key)(v);
+    const txt = fmt(key)(v);
+    r.knob.update(v, fv, txt); r.out.textContent = txt;
+    if (r.sc) r.sc.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.v === v)));
   } else if (r.type === "switch") r.input.setAttribute("aria-pressed", v ? "true" : "false");
   else [...r.input.children].forEach(b => b.setAttribute("aria-pressed", +b.dataset.v === v ? "true" : "false"));
-  r.wrap.classList.toggle("mod", v !== factoryPatch(S.preset)[i]);
-  r.wrap.classList.toggle("active", r.type === "range" && v !== 0 && !["detune", "sub", "interval", "time", "fenv_amt", "motion", "dtime", "dfeed", "rev", "pmod", "fdec"].includes(key));
+  r.wrap.classList.toggle("mod", v !== fv);
+  r.wrap.classList.toggle("active", r.type === "range" && v !== 0 && !["detune", "sub", "interval", "time", "voices", "eatk", "edec", "esus", "erel", "fenv_amt", "motion", "dtime", "dfeed", "rev", "pmod", "fdec"].includes(key));
+}
+/* Turning a knob of a preset envelope first copies the preset's four numbers into the patch, then makes it custom. */
+function setEnvKnob(key, v) {
+  if (!S.patch[IDX.ecustom]) { const sh = envShape(S.patch[IDX.env]); ENVK.forEach((k, n) => setParam(k, sh[n])); setParam("ecustom", 1); }
+  setParam(key, v);
+}
+function pickShape(i) {      /* back to a preset: the stored numbers are cleared so the patch matches the factory again */
+  setParam("env", i); setParam("ecustom", 0); ENVK.forEach(k => setParam(k, 0));
 }
 function buildControls() {
   const add = (id, items) => { const box = $("#" + id); items.forEach(([k, o]) => box.append(makeCtl(k, o))); };
-  add("g-osc", [["wave", { type: "seg", options: [[0, "Saw"], [1, "Square"], [2, "Triangle"]] }], ["interval", {}], ["detune", {}], ["sub", {}], ["pwm", {}], ["sync", {}], ["noise", {}]]);
-  $("#g-osc").firstChild.style.gridColumn = "1 / -1";
-  add("g-env", [["time", {}], ["fenv_on", { type: "switch" }], ["fenv_amt", {}], ["fdec", {}]]);
-  add("g-mod", [["motion_on", { type: "switch" }], ["motion", {}], ["drift", {}], ["glide", {}], ["pmod", {}]]);
+  add("g-osc", [["wave", { type: "seg", thumbs: true, options: WAVES.slice(0, D.waves.length).map(([name, short, tip], i) => [i, short, `${name}: ${tip}`]) }], ["detune", {}], ["sub", {}], ["pwm", {}], ["sync", {}], ["noise", {}], ["interval", {}]]);
+  add("g-env", [["eatk", {}], ["edec", {}], ["esus", {}], ["erel", {}], ["time", {}]]);
+  add("g-flt", [["fenv_amt", {}], ["fdec", {}], ["fenv_on", { type: "switch" }]]);
+  add("g-mod", [["motion_on", { type: "switch" }], ["motion", {}], ["drift", {}], ["glide", {}], ["pmod", {}], ["voices", {}]]);
   add("g-dist", [["drive", {}], ["destroy", {}], ["crush", {}], ["ring", {}]]);
   add("g-modfx", [["phaser", {}], ["flange", {}], ["chorus", {}], ["tremolo", {}], ["gate", {}]]);
   add("g-echo", [["delay", {}], ["dtime", {}], ["dfeed", {}], ["dtone", {}], ["wobble", {}]]);
   add("g-space", [["rev", {}], ["shimmer", {}], ["limit", {}]]);
-  const sc = el("div", { class: "seg", style: "margin-top:4px" });
-  [[12, "unison"], [19, "fifth"], [24, "octave"]].forEach(([v, t]) => sc.append(el("button", { text: t, onclick: () => setParam("interval", v) })));
-  refs.interval.wrap.append(sc);
+  $("#g-osc").append(el("div", { class: "viz" }, el("canvas", { id: "scope", "data-h": 40, role: "img", "aria-label": "Waveform preview" })));
+  $("#g-env").append(el("div", { class: "viz" }, el("canvas", { id: "envCanvas", "data-h": 40, role: "img", "aria-label": "Envelope preview" })));
+  const sc = el("div", { class: "seg", role: "group", "aria-label": "Osc B interval shortcuts" });
+  [[12, "Unison"], [19, "Fifth"], [24, "Octave"]].forEach(([v, t]) => sc.append(el("button", { "data-v": v, text: t, onclick: () => setParam("interval", v) })));
+  const scWrap = el("div", { class: "ctl segctl" }, el("div", { class: "lab" }, el("b", { text: "Osc B" })), sc);
+  $("#g-osc").firstChild.after(scWrap); refs.interval.sc = sc;
   const pick = $("#envPick");
   D.envNames.forEach((n, i) => {
-    const c = el("canvas", { width: 72, height: 22 });
-    pick.append(el("button", { "data-v": i, "aria-label": "Envelope " + n, onclick: () => setParam("env", i) }, c, n));
-    const e = D.envs[i]; drawEnv(c, e.attack, e.decay, e.sustain, e.release, true);
+    const c = el("canvas", { width: 72, height: 20 });
+    const e = D.envs[i];
+    pick.append(el("button", { "data-v": i, "aria-label": "Envelope preset " + n, title: `${n}: attack ${ms(e.attack)}, decay ${ms(e.decay)}, sustain ${Math.round(e.sustain * 100)}%, release ${ms(e.release)}`, onclick: () => pickShape(i) }, c, n));
+    drawEnv(c, e.attack, e.decay, e.sustain, e.release, true);
   });
 }
 
@@ -849,19 +950,51 @@ function drawEnv(c, a, d, s, r, mini) {
   if (!mini) { g.stroke(); g.lineTo(X(x), Y(0)); g.lineTo(X(0), Y(0)); g.fillStyle = "#f5a52422"; g.fill(); } else g.stroke();
   return { X, Y, pts, w, h, g };
 }
-function drawViz() { drawEnvMain(); drawScope(); drawFlow(); drawRing(); markPresetTile(); updateEnvPick(); }
-function drawEnvMain() {
-  const c = $("#envCanvas"), e = D.envs[S.patch[IDX.env]], t = Math.pow(2, (S.patch[IDX.time] - 50) * 0.04);
-  const a = e.attack * t, r = e.release * t;
-  const { g, X, pts, w } = drawEnv(c, a, e.decay, e.sustain, r, false);
-  g.fillStyle = "#959ca8"; g.font = "10px ui-monospace, Menlo, monospace"; g.textBaseline = "top";
-  g.fillText(`A ${ms(a)}`, X(pts[0][0]) + 4, 3); g.fillText(`D ${ms(e.decay)}`, X(pts[1][0]) + 4, 3);
-  g.textAlign = "right"; g.fillText(`S ${Math.round(e.sustain * 100)}%  R ${ms(r)}`, w - 6, 3);
-  $("#envInfo").textContent = `${D.envNames[S.patch[IDX.env]]}${S.patch[IDX.fenv_on] ? "" : ", filter env off"}`;
+function drawViz() { drawEnvMain(); drawScope(); updateLeds(); drawRing(); markPresetTile(); updateEnvPick(); }
+/* A section lamp is lit while something in it is doing work. */
+function updateLeds() {
+  const v = k => S.patch[IDX[k]], any = ks => ks.some(k => v(k) > 0), set = (id, on) => $("#led-" + id).classList.toggle("on", on);
+  set("env", !!v("fenv_on")); set("mod", !!v("motion_on"));
+  set("dist", any(["drive", "destroy", "crush", "ring"])); set("modfx", any(["phaser", "flange", "chorus", "tremolo", "gate"]));
+  set("echo", any(["delay", "wobble"])); set("space", any(["rev", "shimmer", "limit"]));
 }
+function drawEnvMain() {
+  const c = $("#envCanvas"), e = ampEnv(), t = Math.pow(2, (S.patch[IDX.time] - 50) * 0.04);
+  const a = e.a * t, r = e.r * t;
+  drawEnv(c, a, e.d, e.s, r, false);
+  c.title = `${e.custom ? "Custom envelope" : D.envNames[S.patch[IDX.env]]}: attack ${ms(a)}, decay ${ms(e.d)}, sustain ${Math.round(e.s * 100)}%, release ${ms(r)}. Base values; the real time shifts with velocity.`;
+}
+/* The same shapes as other_wave and wave_at in the firmware (without the band-limiting). */
+const WAVES = [
+  ["Saw", "Saw", "Bright and full: every harmonic."],
+  ["Square", "Square", "Hollow: odd harmonics only. The only shape PWM works on."],
+  ["Triangle", "Tri", "Soft and flute-like."],
+  ["Sine", "Sine", "A pure tone with no harmonics. Mellow; Osc B at an interval, Sub and Detune make it richer."],
+  ["Pulse 25%", "Pulse", "A narrow pulse: thin and nasal, the sound of many mono-synth leads."],
+  ["Trapezoid", "Trap", "A triangle with flattened tops: between triangle and square."],
+  ["Organ", "Organ", "Three sine harmonics, like the drawbars 8', 4' and 2 2/3'."],
+  ["Fold", "Fold", "A sine pushed through a wavefolder: bright and metallic, and it changes with the pitch."],
+  ["Rectified sine", "Rect", "A sine with its lower half flipped up: an octave higher and hollow."],
+  ["Phase saw", "PD saw", "A phase-distortion saw: smooth and a little resonant, the idea behind Casio's CZ synths."],
+  ["Supersaw", "Super", "Seven detuned saws a voice, spread by Detune (up to about 2%). It costs three and a half times the oscillators, so set Voices to 4 or fewer."],
+];
+const waveName = k => (WAVES[k] || [D.waves[k]])[0];
+const tri = ph => ph < .5 ? 4 * ph - 1 : 3 - 4 * ph;
 function wave(kind, ph) {
   ph -= Math.floor(ph);
-  return kind === 0 ? 2 * ph - 1 : kind === 1 ? (ph < .5 ? 1 : -1) : (ph < .5 ? 4 * ph - 1 : 3 - 4 * ph);
+  switch (kind) {
+    case 0: return 2 * ph - 1;
+    case 1: return ph < .5 ? 1 : -1;
+    case 2: return tri(ph);
+    case 3: return Math.sin(2 * Math.PI * ph);
+    case 4: return (ph < .25 ? 1.5 : -.5) * .7;
+    case 5: return Math.max(-1, Math.min(1, 1.5 * tri(ph)));
+    case 6: return (Math.sin(2 * Math.PI * ph) + .6 * Math.sin(4 * Math.PI * ph) + .4 * Math.sin(6 * Math.PI * ph)) * .6;
+    case 7: { const t = Math.sin(2 * Math.PI * ph) * 2.8 * .25 + 64.25, fr = t - Math.floor(t); return (1 - Math.abs(fr * 4 - 2)) * .8; }
+    case 8: return (Math.abs(Math.sin(Math.PI * ph)) - .6366) * 1.8;
+    case 9: { const psi = ph < .2 ? 2.5 * ph : .5 + .625 * (ph - .2); return Math.cos(2 * Math.PI * psi); }
+    default: { let t = 0; for (const o of [-1, -.6, -.25, 0, .25, .6, 1]) { const q = ph * (1 + o * .08); t += 2 * (q - Math.floor(q)) - 1; } return t / 7 * 1.6; }   /* spread exaggerated so that the beating shows */
+  }
 }
 function drawScope() {
   const [g, w, h] = setupCanvas($("#scope")), p = S.patch, kind = p[IDX.wave];
@@ -876,35 +1009,7 @@ function drawScope() {
   draw(t => wave(kind, t * ratio * det), "#f5a52455", 1);
   if (sub) draw(t => wave(2, t / 2) * sub, "#5fd08a55", 1);
   draw(t => (wave(kind, t) + wave(kind, t * ratio * det) + (sub ? wave(2, t / 2) * sub : 0)) / (2 + sub), "#e8eaed", 1.8);
-  $("#scopeInfo").textContent = `${D.waves[kind]}, B ${p[IDX.interval] === 12 ? "unison" : "+" + (p[IDX.interval] - 12) + " st"}`;
-}
-const VOICE_FLOW = [["wave", "Osc A+B"], ["sub", "Sub"], ["noise", "Noise"], ["pwm", "PWM"], ["sync", "Sync"], ["drift", "Drift"], ["glide", "Glide"], ["*filter", "Filter + env"], ["drive", "Drive"], ["destroy", "Destroy"]];
-const MIX_FLOW = [["crush", "Crush"], ["ring", "Ring"], ["phaser", "Phaser"], ["flange", "Flanger"], ["chorus", "Chorus"], ["tremolo", "Tremolo"], ["gate", "Gate"], ["delay", "Echo"], ["shimmer", "Shimmer"], ["rev", "Reverb"], ["limit", "Limiter"], ["*analog", "Analog"]];
-function focusCtl(k) {
-  if ($("#tab-patch").getAttribute("aria-selected") !== "true") showTab("patch");
-  const r = refs[k]; if (!r) return;
-  r.wrap.scrollIntoView({ block: "center", behavior: "smooth" });
-  r.wrap.classList.remove("pulse"); void r.wrap.offsetWidth; r.wrap.classList.add("pulse");
-}
-function buildFlow() {
-  const make = (box, list) => list.forEach(([k, n]) => {
-    const fixed = k === "wave" || k.startsWith("*");
-    const node = el("button", { class: "node" + (fixed ? " fixed" : "") + (k === "*analog" ? " anchor" : ""), "data-k": k, onclick: () => focusCtl(k) },
-      el("span", { class: "nn", text: n }), el("span", { class: "nv", text: "" }), el("i"));
-    box.append(el("div", { class: "stage" }, node));
-  });
-  make($("#flowVoice"), VOICE_FLOW); make($("#flowMix"), MIX_FLOW);
-}
-function drawFlow() {
-  const p = S.patch;
-  document.querySelectorAll(".node").forEach(n => {
-    const k = n.dataset.k; let on = false, txt = "", w = 0;
-    if (k === "wave") { on = true; txt = D.waves[p[0]]; }
-    else if (k === "*filter") { on = true; txt = p[IDX.fenv_on] ? `env ${p[IDX.fenv_amt]}` : "fixed"; }
-    else if (k === "*analog") { on = true; txt = "knobs"; }
-    else { const v = p[IDX[k]]; on = v > 0; txt = v ? String(v) : "off"; w = v; }
-    n.classList.toggle("on", on); n.querySelector(".nv").textContent = txt; n.style.setProperty("--w", w + "%");
-  });
+  $("#scope").title = `${waveName(kind)}, osc B ${p[IDX.interval] === 12 ? "in unison" : "+" + (p[IDX.interval] - 12) + " semitones"}. Schematic: oscillator A, B at that interval and the sub, and their sum in white.`;
 }
 function drawCpu() {
   const d = S.diag, bar = $("#cpu .bar").children;
@@ -918,10 +1023,10 @@ function drawCpu() {
   $("#voiceTxt").textContent = `${d.voices} voices`;
 }
 
-/* ---------- header and info strip ---------- */
+/* ---------- header ---------- */
 function renderHeader() {
   const p = D.presets[S.preset], f = factoryPatch(S.preset);
-  let diff = 0; for (let i = 0; i < 34; i++) if (S.patch[i] !== f[i]) diff++;
+  let diff = 0; for (let i = 0; i < NF; i++) if (S.patch[i] !== f[i]) diff++;
   $("#nowNum").textContent = String(p.n).padStart(3, "0");
   $("#nowName").textContent = p.name;
   $("#nowFam").textContent = `${p.family.trim()} · bank ${p.bank}`;
@@ -929,22 +1034,6 @@ function renderHeader() {
   chip.title = p.family === "USR" ? "Differs from the flat starting patch of a USER slot" : "Differs from the factory values (saved or unsaved tweaks)";
 }
 const ci = (label, value, cls = "", onclick) => el("span", { class: "ci " + cls, onclick, role: onclick ? "button" : null, tabindex: onclick ? 0 : null }, el("b", { text: label }), value);
-const FX_CHIPS = ["drive", "destroy", "crush", "ring", "phaser", "flange", "chorus", "tremolo", "gate", "delay", "wobble", "noise", "pwm", "sync", "drift", "glide", "shimmer", "limit"];
-function renderInfo() {
-  const p = S.patch, st = S.setup, v = k => p[IDX[k]];
-  $("#iSound").replaceChildren(
-    ci("Wave", ["Saw", "Square", "Triangle"][v("wave")]), ci("Osc B", fmt("interval")(v("interval"))),
-    ci("Sub", String(v("sub"))), ci("Env", `${D.envNames[v("env")]} ${fmt("time")(v("time"))}`),
-    ci("Filter", v("fenv_on") ? `env ${v("fenv_amt")}${v("fdec") ? ", decay " + v("fdec") : ""}` : "fixed"),
-    ci("Motion", v("motion_on") ? String(v("motion")) : "off"), ci("Reverb", String(v("rev"))));
-  const fx = FX_CHIPS.filter(k => v(k) > 0).map(k => ci(P[k].l, fmt(k)(v(k)), "fx", () => focusCtl(k)));
-  $("#iFx").replaceChildren(...(fx.length ? fx : [ci("", "no effects", "none")]));
-  $("#iPlay").replaceChildren(
-    ci("Scale", st.scale ? `${D.scales[st.scale].name.toLowerCase()} ${NOTE[st.root]}` : "off"),
-    ci("Chord", st.chord ? D.chordNames[st.chord].toLowerCase() : "off"),
-    ci("Arp", st.arp ? `${D.arpNames[st.arp].toLowerCase()} ${D.rateNames[st.rate]} ${st.oct + 1}oct` : "off"));
-  $("#iSeq").replaceChildren(ci("Synth", `${S.synth.bpm} BPM, ${S.running ? "running" : "stopped"}`), syncChip());
-}
 function syncChip() {
   if (!S.live) return ci("", "offline", "none");
   return seqSame() ? ci("", "same as synth", "ok") : ci("", "not sent yet", "warn");
@@ -958,10 +1047,10 @@ function buildPresets() {
   seen.forEach(f => fam.append(el("button", { class: "fam-btn", style: `--c:${famVar(f)}`, "aria-pressed": "false", title: FAMILY_NAMES[f.trim()] || f, text: f.trim(),
     onclick: e => { famFilter = famFilter === f ? null : f; fam.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b === e.currentTarget && famFilter === f))); filterPresets(); } })));
   const banks = $("#banks");
-  for (let b = 0; b < 6; b++) {
+  for (let b = 0; b < Math.ceil(D.presets.length / 16); b++) {
     const tiles = el("div", { class: "tiles" });
     D.presets.filter(p => p.bank === b + 1).forEach(p => {
-      const fxN = p.patch.slice(18).filter(v => v > 0).length;
+      const fxN = p.patch.slice(18, 34).filter(v => v > 0).length;
       const t = el("button", { class: "tile", style: `--c:${famVar(p.family)}`, "data-n": p.n - 1, "aria-label": `Preset ${p.n}: ${p.name}`, onclick: () => { loadPreset(p.n - 1); closePresets(); } },
         el("span", { class: "tn", text: String(p.n).padStart(2, "0") }), el("span", { class: "tt", text: p.name }));
       if (fxN) t.append(el("span", { class: "fx" }, ...Array.from({ length: Math.min(fxN, 5) }, () => el("i"))));
@@ -990,7 +1079,11 @@ function markPresetTile() {
   document.querySelectorAll(".tile").forEach(t => t.setAttribute("aria-current", String(+t.dataset.n === S.preset)));
   document.querySelectorAll("#matrix tr.r").forEach(r => r.classList.toggle("cur", +r.dataset.n === S.preset));
 }
-function updateEnvPick() { document.querySelectorAll("#envPick button").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.v === S.patch[IDX.env]))); }
+function updateEnvPick() {
+  const custom = !!S.patch[IDX.ecustom];
+  document.querySelectorAll("#envPick button").forEach(b => b.setAttribute("aria-pressed", String(!custom && +b.dataset.v === S.patch[IDX.env])));
+  $("#envTag").hidden = !custom; ENVK.forEach(refreshParam);
+}
 
 /* ---------- play settings ---------- */
 function buildSetup() {
@@ -1030,8 +1123,13 @@ function drawRing() {
 }
 
 /* ---------- keyboard ---------- */
+/* Two layouts: a plain chromatic piano (default), or the synth's 16 touch keys with scale and chord applied. */
 const WHITES = [0, 1, 3, 5, 6, 8, 10, 12, 13, 15], BLACKS = [2, 4, 7, 9, 11, 14];
 const KEYMAP = { a: 0, s: 1, d: 3, f: 5, g: 6, h: 8, j: 10, k: 12, l: 13, ";": 15, e: 2, r: 4, y: 7, u: 9, i: 11, p: 14 };
+const PIANO_KEYS = { a: 0, w: 1, s: 2, e: 3, d: 4, f: 5, t: 6, g: 7, y: 8, h: 9, u: 10, j: 11, k: 12, o: 13, l: 14, p: 15, ";": 16 };
+S.kmode = store.get("jt4000.cinema.keymode", "piano") === "synth" ? "synth" : "piano";
+const pianoBase = () => clamp(60 + 12 * S.oct, 12, 108);
+const keyId = key => S.kmode === "synth" ? KEYMAP[key] : (PIANO_KEYS[key] === undefined ? undefined : clamp(pianoBase() + PIANO_KEYS[key], 0, 127));
 const degree = d => { const sc = D.scales[S.setup.scale].steps, len = sc.length; return 48 + S.setup.root + 12 * Math.floor(d / len) + sc[((d % len) + len) % len]; };
 const keyPitch = k => clamp((S.setup.scale ? degree(k) : 47 + k) + 12 * S.oct, 0, 127);
 function keyNotes(k) {
@@ -1040,58 +1138,77 @@ function keyNotes(k) {
   if (c >= 10) c = c === 10 ? 4 : 7;
   const r = keyPitch(k); return D.chords[c].map(iv => clamp(r + iv, 0, 127));
 }
+const idNotes = id => S.kmode === "synth" ? keyNotes(id) : [id];
+const down = new Map();
 function buildPiano() {
+  [...down.keys()].forEach(keyUp);
   const box = $("#piano"); box.replaceChildren();
-  const ww = 100 / WHITES.length;
-  const mk = (k, cls, left, width) => {
-    const b = el("button", { class: cls, "data-k": k, style: `left:${left}%;width:${width}%`, "aria-label": `Key ${k + 1}` }, el("span", { class: "kn" }), el("span", { class: "kc" }));
-    b.addEventListener("pointerdown", e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* no active pointer: keep playing */ } keyDown(k); });
-    b.addEventListener("pointerup", () => keyUp(k)); b.addEventListener("pointercancel", () => keyUp(k));
+  box.classList.toggle("synthmode", S.kmode === "synth");
+  const mk = (id, cls, left, width) => {
+    const b = el("button", { class: cls, "data-k": id, style: `left:${left}%;width:${width}%`, "aria-label": S.kmode === "synth" ? `Key ${id + 1}` : noteName(id) }, el("span", { class: "kn" }), el("span", { class: "kc" }));
+    b.addEventListener("pointerdown", e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* no active pointer: keep playing */ } keyDown(id); });
+    b.addEventListener("pointerup", () => keyUp(id)); b.addEventListener("pointercancel", () => keyUp(id));
     return b;
   };
-  WHITES.forEach((k, i) => box.append(mk(k, "wk", i * ww, ww)));
-  BLACKS.forEach(k => { const w = WHITES.indexOf(k - 1) + 1; box.append(mk(k, "bk", w * ww - ww * .3, ww * .6)); });
-  drawPiano();
+  if (S.kmode === "synth") {
+    const ww = 100 / WHITES.length;
+    WHITES.forEach((k, i) => box.append(mk(k, "wk", i * ww, ww)));
+    BLACKS.forEach(k => { const w = WHITES.indexOf(k - 1) + 1; box.append(mk(k, "bk", w * ww - ww * .3, ww * .6)); });
+  } else {
+    const PC = [0, 2, 4, 5, 7, 9, 11], count = clamp(Math.floor((box.clientWidth || 900) / 24), 15, 43), ww = 100 / count, c0 = count >= 36 ? 24 : 36;
+    const note = i => c0 + 12 * Math.floor(i / 7) + PC[i % 7];
+    for (let i = 0; i < count; i++) box.append(mk(note(i), "wk", i * ww, ww));
+    for (let i = 0; i < count - 1; i++) if ([0, 1, 3, 4, 5].includes(i % 7)) box.append(mk(note(i) + 1, "bk", (i + 1) * ww - ww * .3, ww * .6));
+  }
+  $("#kmode").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.m === S.kmode)));
+  $("#keyHint").textContent = S.kmode === "synth" ? "A S D F G H J K L ;  and  E R Y U I P" : "A to ; are the white keys, W E T Y U O P the black ones";
+  drawPiano(); drawActivity();
 }
 function drawPiano() {
   document.querySelectorAll("#piano button").forEach(b => {
-    const k = +b.dataset.k, n = keyNotes(k);
-    b.querySelector(".kn").textContent = noteName(n[0]) + (n.length > 1 ? "+" : "");
-    const ck = Object.entries(KEYMAP).find(([, v]) => v === k); b.querySelector(".kc").textContent = ck ? ck[0].toUpperCase() : "";
+    const k = +b.dataset.k, kn = b.querySelector(".kn"), kc = b.querySelector(".kc");
+    if (S.kmode === "synth") {
+      const n = keyNotes(k); kn.textContent = noteName(n[0]) + (n.length > 1 ? "+" : "");
+      const ck = Object.entries(KEYMAP).find(([, v]) => v === k); kc.textContent = ck ? ck[0].toUpperCase() : "";
+    } else {
+      kn.textContent = k % 12 === 0 ? noteName(k) : "";
+      const ck = Object.entries(PIANO_KEYS).find(([, o]) => pianoBase() + o === k); kc.textContent = ck ? ck[0].toUpperCase() : "";
+      b.classList.toggle("zone", !!ck);
+    }
   });
   $("#octOut").textContent = "octave " + (S.oct > 0 ? "+" : "") + S.oct;
 }
-const down = new Map();
-function keyDown(k) {
-  if (down.has(k)) return;
-  const notes = keyNotes(k); down.set(k, notes);
+function keyDown(id) {
+  if (down.has(id)) return;
+  const notes = idNotes(id); down.set(id, notes);
   notes.forEach(n => { rawSend([0x90, n, 100]); S.held.set(n, (S.held.get(n) || 0) + 1); });
-  document.querySelector(`#piano [data-k="${k}"]`).classList.add("down"); drawActivity();
+  document.querySelector(`#piano [data-k="${id}"]`)?.classList.add("down"); drawActivity();
 }
-function keyUp(k) {
-  const notes = down.get(k); if (!notes) return; down.delete(k);
+function keyUp(id) {
+  const notes = down.get(id); if (!notes) return; down.delete(id);
   notes.forEach(n => { rawSend([0x80, n, 0]); const c = (S.held.get(n) || 1) - 1; c ? S.held.set(n, c) : S.held.delete(n); });
-  document.querySelector(`#piano [data-k="${k}"]`).classList.remove("down"); drawActivity();
+  document.querySelector(`#piano [data-k="${id}"]`)?.classList.remove("down"); drawActivity();
 }
-function markSynthKeys() { document.querySelectorAll("#piano button").forEach(b => b.classList.toggle("synth", keyNotes(+b.dataset.k).some(n => S.synthNotes.has(n)))); }
+function markSynthKeys() { drawActivity(); }
+/* Marks the keys that sound now: amber for notes played here, cyan for notes the synth reports. */
 function drawActivity() {
-  const [g, w, h] = setupCanvas($("#activity")), lo = 36, hi = 96, kw = w / (hi - lo + 1);
-  for (let n = lo; n <= hi; n++) {
-    const black = BLACK.includes(n % 12), x = (n - lo) * kw;
-    g.fillStyle = S.held.has(n) ? "#f5a524" : S.synthNotes.has(n) ? "#4cc2d9" : black ? "#2b3038" : "#454c57";
-    g.fillRect(x, 0, kw - .5, black ? h * .6 : h);
-  }
+  document.querySelectorAll("#piano button").forEach(b => {
+    const k = +b.dataset.k;
+    if (S.kmode === "piano") { b.classList.toggle("down", S.held.has(k)); b.classList.toggle("synth", S.synthNotes.has(k)); }
+    else b.classList.toggle("synth", keyNotes(k).some(n => S.synthNotes.has(n)));
+  });
   const names = [...new Set([...S.held.keys(), ...S.synthNotes])].sort((a, b) => a - b).map(noteName);
   $("#held").textContent = names.join(" ");
 }
+const keyHeld = new Map();
 window.addEventListener("keydown", e => {
   if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.id === "roll" || (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== "range")) return;
   if (e.key === "Escape" && !$("#presetModal").hidden) { closePresets(); return; }
-  const k = KEYMAP[e.key.toLowerCase()]; if (k !== undefined) { e.preventDefault(); keyDown(k); }
+  const key = e.key.toLowerCase(), id = keyId(key); if (id !== undefined) { e.preventDefault(); keyHeld.set(key, id); keyDown(id); }
 });
 window.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#presetModal").hidden) closePresets(); });
-window.addEventListener("keyup", e => { const k = KEYMAP[e.key.toLowerCase()]; if (k !== undefined) keyUp(k); });
-window.addEventListener("blur", () => [...down.keys()].forEach(keyUp));
+window.addEventListener("keyup", e => { const key = e.key.toLowerCase(), id = keyHeld.get(key); if (id !== undefined) { keyHeld.delete(key); keyUp(id); } });
+window.addEventListener("blur", () => { [...down.keys()].forEach(keyUp); keyHeld.clear(); });
 
 /* ---------- step editor ---------- */
 /* A step is 0 for a rest, else pitch + 13 (pitch -12 to +24 semitones from C4): the firmware's CC value. */
@@ -1133,7 +1250,7 @@ function pushSeq(keep) {
   sendNow(CC_TEMPO, seq.pat.bpm - 60);
   S.synth.steps = Uint8Array.from(seq.pat.steps); S.synth.bpm = seq.pat.bpm; S.synth.known = true;
   if (keep) { sendNow(CC_CMD, 4); toast("Pattern sent and saved in the synth"); }
-  renderSeq(); renderInfo();
+  renderSeq();
 }
 function pullSeq() {
   if (!S.synth.known) { toast("No data from the synth yet"); return; }
@@ -1276,7 +1393,7 @@ function renderSeq() {
   $("#qLock").setAttribute("aria-pressed", String(seq.q.lock)); $("#qAudition").setAttribute("aria-pressed", String(seq.q.audition));
   $("#qRoot").value = seq.q.root; $("#qScale").value = seq.q.scale; $("#qDensity").value = seq.q.density;
   const b = $("#syncBadge"); b.replaceChildren(syncChip());
-  renderLib(); drawRoll(); renderInfo();
+  renderLib(); drawRoll();
 }
 function renderLib() {
   const s = $("#libSel"), keep = s.value;
@@ -1295,7 +1412,7 @@ function buildSeq() {
   $("#btnLive").onclick = () => { seq.q.live = !seq.q.live; savePrefs(); if (seq.q.live) pushSeq(false); renderSeq(); };
   document.querySelectorAll("[data-act]").forEach(b => b.onclick = () => runAction(b.dataset.act));
   $("#tempo").oninput = e => { seq.pat.bpm = +e.target.value; savePat(); if (seq.q.live) { sendCC(CC_TEMPO, seq.pat.bpm - 60); S.synth.bpm = seq.pat.bpm; } renderSeq(); };
-  $("#btnRun").onclick = () => { S.running = !S.running; S.localEdit.run = performance.now(); sendNow(CC_TRANSPORT, S.running ? 127 : 0); renderSeq(); renderInfo(); };
+  $("#btnRun").onclick = () => { S.running = !S.running; S.localEdit.run = performance.now(); sendNow(CC_TRANSPORT, S.running ? 127 : 0); renderSeq(); };
   $("#btnPush").onclick = () => pushSeq(false); $("#btnPull").onclick = pullSeq; $("#btnKeep").onclick = () => pushSeq(true);
   $("#libSave").onclick = () => {
     const name = $("#libName").value.trim() || `Pattern ${seq.lib.length + 1}`, at = seq.lib.findIndex(p => p.name === name);
@@ -1336,7 +1453,7 @@ function buildMatrix() {
       const on = i < D.coreCount ? (f === "pmod" ? v !== 50 : f === "interval" ? v !== 12 : f === "wave" || f === "env" ? true : v > 0) : v > 0;
       const td = el("td", { class: i === D.coreCount ? "sep" : "", title: `${p.name}: ${P[f].l} = ${fmt(f)(v)}` });
       td.style.setProperty("--k", i < D.coreCount ? "#f5a524" : "#4cc2d9");
-      td.style.setProperty("--v", isFlag ? (on ? (f === "wave" || f === "env" ? .35 + .09 * v : 0.55) : 0) : rel * 0.95);
+      td.style.setProperty("--v", isFlag ? (on ? (f === "wave" || f === "env" ? Math.min(1, .35 + .06 * v) : 0.55) : 0) : rel * 0.95);
       tr.append(td);
     });
     body.append(tr);
@@ -1352,14 +1469,14 @@ function buildMatrix() {
 
 /* ---------- inventory ---------- */
 function buildInventory() {
-  const inv = $("#inv"), fac = D.presets.slice(0, 80);
+  const inv = $("#inv"), fac = D.presets.filter(p => p.family !== "USR");
   const use = f => fac.filter(p => p.patch[IDX[f]] > 0).length;
   const stat = (n, t) => el("div", { class: "stat" }, el("span", { class: "big", text: n }), el("span", { class: "t", text: t }));
   const card = (title, cls, ...kids) => el("div", { class: "card " + (cls || "") }, el("h2", { text: title }), ...kids);
   const list = rows => el("ul", { class: "plain" }, ...rows.map(([a, b, c]) => el("li", {}, el("b", { text: a }), el("span", { class: "d", text: b }), c != null ? el("span", { class: "c", text: c }) : null)));
   inv.append(card("Sound", "",
-    stat("96", "presets: 80 factory in five banks, 16 USER slots"), stat("8", "voices, each with 2 oscillators and a sub"),
-    stat("8", "envelope shapes: " + D.envNames.join(", ")), stat("3", "waveforms: saw, square, triangle"),
+    stat(String(D.presets.length), "presets: " + fac.length + " factory in six banks, 16 USER slots"), stat("8", "voices, each with 2 oscillators and a sub"),
+    stat("8", "envelope shapes: " + D.envNames.join(", ")), stat(String(WAVES.length), "waveforms: " + WAVES.map(w => w[0].toLowerCase()).join(", ")),
     el("div", { class: "note", text: "Each voice has a resonant low-pass filter with its own envelope and poly-mod. On the synth the analog filter with the cutoff and resonance knobs comes after that." })));
   const fxRows = [["drive", "Overdrive per voice, after the filter"], ["destroy", "Wavefolder and hard clip per voice"], ["crush", "Sample rate and bit reduction of the mix"], ["delay", "Echo with time, feedback and darkness"], ["wobble", "Tape wow and flutter"],
     ["chorus", "Chorus with three taps"], ["flange", "Flanger"], ["phaser", "Phaser with four stages"], ["tremolo", "Tremolo on the tempo"], ["shimmer", "Octave grains in the reverb"], ["limit", "Master limiter"], ["noise", "Noise in every voice"],
@@ -1372,7 +1489,7 @@ function buildInventory() {
   inv.append(card("Saving", "",
     list([["Tweaks", "per preset in the EEPROM: hold SELECT for 1 to 3 s to save, longer than 3 s resets to factory"], ["USER", "16 slots that start as a flat pad"], ["Setup", "scale, chord, arp, tempo and the whole sequence are kept after power-off"]])));
   inv.append(card("USB MIDI", "",
-    list([["In", "notes with velocity, program change 0 to 95, CC 1, aftertouch"], ["Out", "played notes and the sequence"], ["Editor", "CC 20 to 85 and 100 control the synth, a SysEx dump (F0 7D 02) reports its state back"], ["Load", "F0 7D 03 four times a second: load, voices, shedding"]])));
+    list([["In", "notes with velocity, program change 0 to 95, CC 1, aftertouch"], ["Out", "played notes and the sequence"], ["Editor", "CC 20 to 85 and 100 control the synth (the envelope fields sit at CC 62 to 66), a SysEx dump (F0 7D 02) reports its state back"], ["Load", "F0 7D 03 four times a second: load, voices, shedding"]])));
   inv.append(card("Protecting the audio", "",
     list([["Above 85%", "dying voices release four times faster until the load is below 60%"], ["Above 92%", "emergency brake: one voice is dropped per block so the main loop does not starve"], ["RAM", "the audio code runs from RAM, without wait states"]]),
     el("div", { class: "note", text: "Heavy effects on top of held voices cost extra. The load meter in the header shows the worst block of the last moment." })));
@@ -1387,13 +1504,13 @@ function buildInventory() {
 /* ---------- patch library and session (this browser only) ---------- */
 const PLIB = "jt4000.cinema.patches", SESSION = "jt4000.cinema.session";
 let patchLib = store.get(PLIB, []);
-const validPatch = v => Array.isArray(v) && v.length === 34 && v.every(n => Number.isFinite(n));
+const validPatch = v => Array.isArray(v) && v.length >= NLOW && v.length <= NF && v.every(n => Number.isFinite(n));
 patchLib = patchLib.filter(p => p && typeof p.name === "string" && validPatch(p.values));
 function renderPatchLib() {
   const sel = $("#plSel"), keep = sel.value;
   sel.replaceChildren(...(patchLib.length ? patchLib.map((p, i) => el("option", { value: i, text: p.base ? `${p.name}  (from ${p.base})` : p.name })) : [el("option", { value: "", text: "nothing saved yet" })]));
   if (keep && +keep < patchLib.length) sel.value = keep;
-  $("#plNote").textContent = `${patchLib.length} in this browser only; use Export library for a backup`;
+  $("#plNote").textContent = `${patchLib.length} saved`; $("#plNote").title = "Kept in this browser only. Use Export all for a backup.";
 }
 function buildPatchLib() {
   renderPatchLib();
@@ -1440,9 +1557,9 @@ function buildPatchLib() {
 /* The editor remembers where you were: reload the page and the preset, patch and play settings are back. */
 function restoreSession() {
   const d = store.get(SESSION, null);
-  if (!d || !validPatch(d.patch) || !(d.preset >= 0 && d.preset < 96)) return;
+  if (!d || !validPatch(d.patch) || !(d.preset >= 0 && d.preset < D.presets.length)) return;
   S.preset = d.preset | 0;
-  d.patch.forEach((v, i) => { S.patch[i] = clamp(Math.round(v), i === IDX.interval ? 12 : 0, MAX[F[i]]); });
+  for (let i = 0; i < NF; i++) S.patch[i] = clamp(Math.round(d.patch[i] ?? 0), i === IDX.interval ? 12 : 0, MAX[F[i]]);
   const st = d.setup || {}, lim = { scale: D.scales.length - 1, root: 11, chord: D.chordNames.length - 1, arp: D.arpNames.length - 1, rate: D.rateNames.length - 1, oct: D.octNames.length - 1 };
   for (const k of Object.keys(lim)) if (Number.isInteger(st[k])) S.setup[k] = clamp(st[k], 0, lim[k]);
 }
@@ -1476,24 +1593,41 @@ function actions() {
     const f = e.target.files[0]; if (!f) return; e.target.value = "";
     try {
       const d = JSON.parse(await f.text());
-      if (d.format !== "jt4000-cinema-patch" || !Array.isArray(d.values) || d.values.length !== 34 || d.fields.join() !== F.join()) throw new Error("not a valid patch file for this firmware");
+      if (d.format !== "jt4000-cinema-patch" || !Array.isArray(d.values) || !validPatch(d.values) || !Array.isArray(d.fields) || d.fields.join() !== F.slice(0, d.values.length).join()) throw new Error("not a valid patch file for this firmware");
       applyPatchBytes(d.values); toast(`Patch "${d.preset}" loaded into preset ${S.preset + 1}. Save it in the synth to keep it.`);
     } catch (err) { toast("Import failed: " + err.message); }
   };
   $("#octDown").onclick = () => { S.oct = clamp(S.oct - 1, -2, 2); drawPiano(); markSynthKeys(); };
   $("#octUp").onclick = () => { S.oct = clamp(S.oct + 1, -2, 2); drawPiano(); markSynthKeys(); };
+  $("#kmode").querySelectorAll("button").forEach(b => b.onclick = () => { S.kmode = b.dataset.m; store.set("jt4000.cinema.keymode", S.kmode); buildPiano(); });
   $("#connectBtn").onclick = () => { leaveSim(); S.midi ? refreshPorts(true) : connect(); };
   $("#portSel").onchange = () => selectPort();
   $("#simBtn").onclick = async () => { if (sim.on) { leaveSim(); setBanner(OFFLINE); } else { $("#portSel").value = SIM; await useSim(); } };
-  $("#knobCut").oninput = sendKnobs; $("#knobRes").oninput = sendKnobs;
   setInterval(drawLevel, 80);
   document.querySelectorAll(".tab").forEach(t => t.onclick = () => showTab(t.id.slice(4)));
-  let rz = 0; window.addEventListener("resize", () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { drawViz(); drawActivity(); drawRing(); drawRoll(); }); });
+  let rz = 0; window.addEventListener("resize", () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { drawViz(); buildPiano(); drawRing(); drawRoll(); }); });
 }
-function refreshAll() { F.forEach(f => refreshParam(f)); refreshSetup(); renderSeq(); renderHeader(); markPresetTile(); drawViz(); markSynthKeys(); renderInfo(); }
+function refreshAll() { F.forEach(f => refreshParam(f)); refreshSetup(); renderSeq(); renderHeader(); markPresetTile(); drawViz(); markSynthKeys(); }
+
+const simUpd = [];
+function addSimKnob(box, before, label, key, factory, help) {
+  const out = el("output");
+  const kn = makeKnob(0, 4095, label, v => { simK[key] = clamp(Math.round(v), 0, 4095); simUpd.forEach(f => f()); sendKnobs(); }, () => { simK[key] = factory; simUpd.forEach(f => f()); sendKnobs(); });
+  const upd = () => { const t = Math.round(simK[key] * 100 / 4095) + "%"; kn.update(simK[key], factory, t); out.textContent = t; };
+  simUpd.push(upd);
+  const ctl = el("div", { class: "ctl knobctl simonly" + (sim.on ? "" : " off"), title: help }, kn.el, el("b", { class: "nm", text: label }), out);
+  before ? before.before(ctl) : box.append(ctl); upd();
+}
+function buildSimKnobs() {
+  const CUT = "Cutoff of the synth's analog filter. On the synth this is the physical knob, so the editor only controls it in the simulator.";
+  const RES = "Resonance of the analog filter. At the top it self-oscillates. Simulator only: on the synth it is the physical knob.";
+  addSimKnob($("#simKnobs"), null, "Cutoff", "cut", 4095, CUT); addSimKnob($("#simKnobs"), null, "Resonance", "res", 0, RES);
+  const first = $("#g-flt").firstChild;
+  addSimKnob($("#g-flt"), first, "Cutoff", "cut", 4095, CUT); addSimKnob($("#g-flt"), first, "Resonance", "res", 0, RES);
+}
 
 /* ---------- start ---------- */
-buildControls(); buildFlow(); buildPresets(); buildSetup(); buildSeq(); buildPiano(); buildMatrix(); buildInventory(); actions(); buildPatchLib();
+buildControls(); buildPresets(); buildSetup(); buildSeq(); buildPiano(); buildSimKnobs(); buildMatrix(); buildInventory(); actions(); buildPatchLib();
 S.patch.set(factoryPatch(0)); restoreSession();
 fillPorts([]); $("#portSel").value = SIM; setBanner(OFFLINE);
 refreshAll(); drawActivity(); drawCpu();
