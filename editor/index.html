@@ -2,9 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="JT-4000 Editor">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>JT-4000 Expanded Editor</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b0d10'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23f79a2c' stroke-width='3'/%3E%3Cpath d='M16 16V9' stroke='%23e8eaed' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <style>
 :root {
   --bg: #0e1013; --panel: #171a1f; --panel2: #1d2127; --line: #2a2f37; --line2: #373d47;
@@ -90,6 +98,7 @@ main { overflow: auto; min-width: 0; display: flex; flex-direction: column; }
 
 /* patch screen: sections side by side like a synth panel */
 .pbar { margin-bottom: 8px; flex-wrap: nowrap; }
+.morebtn { display: none; }
 @media (max-width: 1400px) { .pbar #plNote { display: none; } }
 .pbar input[type=text] { width: 120px; }
 .pbar select { max-width: 150px; }
@@ -296,6 +305,132 @@ ul.plain li .c { font-family: var(--mono); font-size: 11px; color: var(--cyan); 
 .note { color: var(--muted); font-size: 12px; margin-top: 8px; }
 .toast { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); background: #0a0c0e; border: 1px solid var(--line2); border-radius: 6px; padding: 7px 14px; font-size: 12px; z-index: 60; opacity: 0; transition: opacity .2s; pointer-events: none; }
 .toast.show { opacity: 1; }
+/* ---------- touch screens: phones and tablets ----------
+   Three layouts. Wide (1100 px and up): the desktop layout above. Medium (700 to 1099 px, a tablet or a phone on its side):
+   the same with fewer columns. Narrow (under 700 px, a phone upright): the screens are switched from a bar along the
+   bottom, the panels stack, and everything a finger must hit is at least 44 px. */
+html { -webkit-text-size-adjust: 100%; }
+body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+button, select, summary, .tab { touch-action: manipulation; }
+.app { height: 100vh; height: 100dvh; }
+.knob, .wk, .bk, .tab, .btn, .seg button, .envs button, .chips button, #roll, .now { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+@media (max-width: 1099px) {
+  .app { min-width: 0; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .app > header { flex-wrap: wrap; row-gap: 4px; padding-top: calc(env(safe-area-inset-top, 0px) + 5px); padding-bottom: 5px; }
+  .pager { flex: 1 1 260px; max-width: 420px; }
+  .now { flex: 1; min-width: 0; }
+  .conn select { max-width: 130px; }
+  .cpu { display: none; }
+  .brand .ed { display: none; }
+  .pt, .pt.fx { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pt .sec { border-bottom: 1px solid var(--line); }
+  .pt .sec:nth-child(2n) { border-right: none; }
+  .pbar { flex-wrap: wrap; }
+  .pbar #plNote { display: none; }
+  .play { grid-template-columns: 1fr; }
+  .banks { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (pointer: coarse) {
+  .btn { padding: 9px 13px; }
+  .btn.sm { padding: 8px 11px; font-size: 13px; }
+  header .btn, .pager .arrow { min-height: 36px; }
+  .pager .arrow { width: 34px; }
+  .now { height: 36px; }
+  .seg button { padding: 10px 6px; font-size: 12px; }
+  .envs button { padding: 5px 0 6px; }
+  .envs button canvas { height: 26px; }
+  .chips button { padding: 4px 0; }
+  .chips button canvas { height: 18px; }
+  .pt .knob { width: 56px; height: 56px; }
+  .simknobs .knob { width: 46px; height: 46px; }
+  .help b { color: var(--amber); }
+  select, .srow select, select.sel, .conn select { min-height: 36px; }
+  .tile { padding: 8px 8px; }
+  #piano { height: 64px; }
+  .wk { height: 64px; }
+  .bk { height: 38px; }
+}
+@media (max-width: 699px) {
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+  .app > header, .app > main, .app > #dock { grid-column: 1; }
+  .app > header { grid-row: 1; flex-wrap: wrap; row-gap: 6px; padding: calc(env(safe-area-inset-top, 0px) + 6px) 10px 8px; height: auto; }
+  .app > main { grid-row: 2; }
+  .app > #dock { grid-row: 3; padding: 5px 8px 6px; }
+  .app > .rail { grid-column: 1; grid-row: 4; flex-direction: row; justify-content: space-between; gap: 6px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)); border-right: none; border-top: 1px solid var(--line); }
+  .tab { flex: 1; width: auto; height: 46px; padding-top: 19px; font-size: 11px; }
+  .tab::before { top: 9px; }
+  .brand { font-size: 13px; }
+  .pager { order: 3; flex: 1 1 100%; max-width: none; }
+  .now { flex: 1; min-width: 0; }
+  .now .more, .now .fam { display: none; }
+  .conn { order: 4; flex: 1 1 100%; }
+  .conn select { flex: 1; max-width: none; min-width: 0; }
+  .conn .btn { flex: none; }
+  .status { font-size: 11px; }
+  input, select, textarea { font-size: 16px; }
+  .view { padding: 10px 10px 14px; }
+  .pt, .pt.fx { grid-template-columns: minmax(0, 1fr); }
+  .pt .sec { border-right: none; padding: 8px 10px 12px; }
+  .pt .sec:last-child { border-bottom: none; }
+  .pbar { gap: 6px; }
+  .pbar:not(.open) .xtra { display: none; }
+  .pbar .morebtn { display: inline-block; margin-left: auto; }
+  .pbar input[type=text] { flex: 1; min-width: 120px; width: auto; }
+  .pbar select { flex: 1; max-width: none; }
+  .pbar .gap, .pbar .spacer { display: none; }
+  .pt .ctl.segctl { flex-direction: column; align-items: stretch; gap: 4px; }
+  .pt .ctl.segctl .lab { width: auto; }
+  .srow { padding: 6px 8px; }
+  /* the roll comes right after the transport row; the tools follow it */
+  #view-seq:not([hidden]) { display: flex; flex-direction: column; }
+  .sbar { display: contents; }
+  .sbar > .srow { order: 2; margin-bottom: 8px; }
+  .sbar > .srow:first-child { order: 0; }
+  .rollwrap { order: 1; margin-bottom: 8px; }
+  .rollnote { order: 3; }
+  .srow input[type=text] { width: 100%; }
+  .tempo { flex: 1 1 100%; }
+  .tempo input[type=range] { flex: 1; width: auto; }
+  .sync { flex: 1 1 100%; }
+  .rollwrap { padding: 6px; }
+  #piano.synthmode { width: 100%; }
+  #dock.sim { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  #simBox { justify-content: space-between; }
+  #oled { width: 176px; height: 44px; }
+  .dkbar { flex-wrap: wrap; gap: 6px 10px; }
+  .dkbar .seg { width: 150px; }
+  .dkbar .seg button { white-space: nowrap; font-size: 11px; padding: 10px 4px; }
+  #keyHint { display: none; }
+  .sheet { max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 24px); border-radius: 12px; }
+  .modal { padding: calc(env(safe-area-inset-top, 0px) + 10px) 8px 8px; }
+  .banks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .search { width: 100%; }
+  .matrix-wrap { max-height: calc(100dvh - 300px); }
+  .toast { bottom: calc(150px + env(safe-area-inset-bottom, 0px)); max-width: 90vw; }
+}
+/* a phone on its side: little height, so the bars get thin and the piano low */
+@media (max-height: 520px) and (orientation: landscape) {
+  .app { grid-template-columns: calc(58px + env(safe-area-inset-left, 0px)) minmax(0, 1fr); }
+  .app > header { height: auto; padding-top: calc(env(safe-area-inset-top, 0px) + 3px); padding-bottom: 3px; padding-left: calc(env(safe-area-inset-left, 0px) + 10px); }
+  .app > .rail { padding-left: calc(env(safe-area-inset-left, 0px) + 4px); padding-top: 6px; gap: 6px; }
+  .app > #dock { padding-right: calc(env(safe-area-inset-right, 0px) + 10px); }
+  .view { padding-right: calc(env(safe-area-inset-right, 0px) + 10px); }
+  .app > header { flex-wrap: nowrap; gap: 8px; }
+  .brand { font-size: 12px; }
+  .status #statusTxt { display: none; }
+  .pager { flex: 1 1 auto; max-width: 340px; }
+  .conn select { max-width: 110px; }
+  .conn { gap: 6px; }
+  .tab { height: 40px; padding-top: 16px; }
+  .tab::before { top: 7px; }
+  .dkbar { margin-bottom: 2px; gap: 8px; }
+  .dkbar h2, #keyHint { display: none; }
+  .dkbar .btn, .dkbar .seg button { padding-top: 3px; padding-bottom: 3px; min-height: 0; }
+  #dock { padding-top: 3px; padding-bottom: 4px; }
+  #piano { height: 44px; } .wk { height: 44px; } .bk { height: 26px; }
+  .help { display: none; }
+}
+
 </style>
 </head>
 <body>
@@ -339,17 +474,18 @@ ul.plain li .c { font-family: var(--mono); font-size: 11px; color: var(--cyan); 
         <span class="gap"></span>
         <input type="text" id="plName" placeholder="Name this patch" aria-label="Name of the patch" maxlength="40">
         <button class="btn sm" id="plSave" title="Keep the patch as it is now, in this browser">Save</button>
-        <button class="btn sm" id="plExport" title="Save the whole library as a file, as a backup">Export all</button>
-        <button class="btn sm" id="plImport" title="Add the patches of a library file">Import all</button>
+        <button class="btn sm xtra" id="plExport" title="Save the whole library as a file, as a backup">Export all</button>
+        <button class="btn sm xtra" id="plImport" title="Add the patches of a library file">Import all</button>
         <input type="file" id="plFile" accept=".json,application/json" hidden>
         <span class="hint" id="plNote"></span>
         <span class="spacer"></span>
         <button class="btn sm" id="btnSave" title="Save this preset's tweaks in the synth (kept after power-off)">Save to synth</button>
         <button class="btn sm" id="btnReload" title="Load the preset again: saved or factory values">Reload</button>
         <button class="btn sm danger" id="btnFactory" title="Erase this preset's saved tweaks and go back to the factory values">Reset</button>
-        <button class="btn sm" id="btnExport" title="Save this patch as a file">Export</button>
-        <button class="btn sm" id="btnImport" title="Load a patch file into the current preset">Import</button>
+        <button class="btn sm xtra" id="btnExport" title="Save this patch as a file">Export</button>
+        <button class="btn sm xtra" id="btnImport" title="Load a patch file into the current preset">Import</button>
         <input type="file" id="fileIn" accept=".json,application/json" hidden>
+        <button class="btn sm morebtn" id="pbarMore" aria-expanded="false">More</button>
       </div>
       <div class="pt">
         <div class="sec"><h2><i class="led on"></i>Oscillators</h2><div class="ctls c4" id="g-osc"></div></div>
@@ -629,8 +765,13 @@ function fillPorts(names) {
   sel.replaceChildren(...names.map(n => el("option", { value: n, text: n })), el("option", { value: SIM, text: "Simulator (browser)" }));
   return keep;
 }
+function noMidiText() {
+  return IOS
+    ? "Safari on an iPhone or iPad has no Web MIDI, so this page cannot reach the synth from here. The simulator works. To control the synth from an iPhone, see docs/MOBILE.md."
+    : "This browser has no Web MIDI: you need Chrome or Edge for the synth. The simulator works.";
+}
 async function connect() {
-  if (!navigator.requestMIDIAccess) { setBanner("This browser has no Web MIDI: you need Chrome or Edge for the synth. The simulator works."); return; }
+  if (!navigator.requestMIDIAccess) { setBanner(noMidiText()); return; }
   try { S.midi = await navigator.requestMIDIAccess({ sysex: true }); } catch (e) { setBanner("MIDI access denied: " + e.message + ". Allow MIDI with SysEx for this page."); return; }
   S.midi.onstatechange = refreshPorts;
   refreshPorts(true);
@@ -674,9 +815,11 @@ function setLive(on) {
 /* ---------- simulator: the firmware itself, in an AudioWorklet (sim-worklet.js, expanded.wasm) ---------- */
 async function startSim() {
   if (sim.node) { await sim.ctx.resume(); return true; }
-  if (!window.AudioWorklet) { setBanner("This browser has no AudioWorklet. Use Chrome, Edge or Firefox."); return false; }
+  if (!window.AudioWorklet) { setBanner(window.isSecureContext ? "This browser has no AudioWorklet, so the simulator cannot run here." : "The simulator needs a secure page (https, or localhost): browsers switch AudioWorklet off on plain http."); return false; }
   try {
     sim.ctx = new AudioContext({ sampleRate: 32000, latencyHint: "interactive" });       /* made during the click, so the browser lets it play */
+    sim.ctx.resume().catch(() => {});      /* Safari wants resume() inside the tap itself; the awaits below would be too late */
+    if (sim.ctx.sampleRate !== 32000) toast(`This browser plays at ${sim.ctx.sampleRate} Hz, not 32000: the simulator will sound off-pitch`);
     setBanner("Loading the simulator...");
     const res = await fetch("expanded.wasm");
     if (!res.ok) throw new Error("expanded.wasm is missing. Start the editor with `just editor`, which builds it (needs Emscripten: brew install emscripten).");
@@ -808,6 +951,23 @@ function applyPatchBytes(arr) {      /* a patch of the 34 fields of the earlier 
   refreshAll();
 }
 
+/* ---------- touch ---------- */
+const COARSE = matchMedia("(pointer: coarse)").matches;     /* a finger, not a mouse */
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+if (COARSE) $("#help").textContent = "Touch a control for an explanation. Double-tap a knob, or its name, to reset it to this preset's factory value.";
+/* A double tap: on a touch screen two quick taps in one place, with no drag in between. The mouse has dblclick. */
+function onDoubleTap(node, fn) {
+  let down = null, last = 0, lx = 0, ly = 0;
+  node.addEventListener("pointerdown", e => { down = e.pointerType === "mouse" ? null : { t: performance.now(), x: e.clientX, y: e.clientY }; });
+  node.addEventListener("pointerup", e => {
+    if (!down) return;
+    const now = performance.now(), tap = now - down.t < 300 && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8;
+    down = null;
+    if (!tap) { last = 0; return; }
+    if (now - last < 400 && Math.hypot(e.clientX - lx, e.clientY - ly) < 30) { last = 0; fn(); } else { last = now; lx = e.clientX; ly = e.clientY; }
+  });
+}
+
 /* ---------- controls ---------- */
 const refs = {};
 /* A rotary knob: drag up or down (shift for fine), arrow keys, mouse wheel while focused, double-click to reset. */
@@ -828,7 +988,7 @@ function makeKnob(min, max, label, onChange, onReset) {
   k.addEventListener("pointermove", e => { if (drag) onChange(drag.v + (drag.y - e.clientY) * (max - min) / (e.shiftKey ? 700 : 150)); });
   const end = () => { drag = null; k.classList.remove("drag"); };
   k.addEventListener("pointerup", end); k.addEventListener("pointercancel", end);
-  k.addEventListener("dblclick", () => onReset());
+  k.addEventListener("dblclick", () => onReset()); onDoubleTap(k, onReset);
   k.addEventListener("wheel", e => { if (document.activeElement !== k) return; e.preventDefault(); onChange(value + (e.deltaY < 0 ? 1 : -1) * unit * (e.shiftKey ? 10 : 1)); }, { passive: false });
   k.addEventListener("keydown", e => {
     const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key];
@@ -883,7 +1043,7 @@ function makeCtl(key, opts = {}) {
     input = knob.el; name = el("b", { class: "nm", text: p.l });
     wrap.classList.add("knobctl"); wrap.append(knob.el, name, out);
   }
-  name.addEventListener("dblclick", reset);
+  name.addEventListener("dblclick", reset); onDoubleTap(name, reset);
   const hover = () => { $("#help").replaceChildren(el("b", { text: p.l + ": " }), p.h); wrap.classList.add("focus"); };
   const unhover = () => wrap.classList.remove("focus");
   wrap.addEventListener("pointerenter", hover); wrap.addEventListener("pointerleave", unhover);
@@ -1161,7 +1321,7 @@ function buildPiano() {
     WHITES.forEach((k, i) => box.append(mk(k, "wk", i * ww, ww)));
     BLACKS.forEach(k => { const w = WHITES.indexOf(k - 1) + 1; box.append(mk(k, "bk", w * ww - ww * .3, ww * .6)); });
   } else {
-    const PC = [0, 2, 4, 5, 7, 9, 11], count = clamp(Math.floor((box.clientWidth || 900) / 24), 15, 43), ww = 100 / count, c0 = count >= 36 ? 24 : 36;
+    const PC = [0, 2, 4, 5, 7, 9, 11], count = clamp(Math.floor((box.clientWidth || 900) / (COARSE ? 40 : 24)), COARSE ? 8 : 15, 43), ww = 100 / count, c0 = count >= 36 ? 24 : COARSE ? clamp(48 + 12 * S.oct, 24, 84) : 36;
     const note = i => c0 + 12 * Math.floor(i / 7) + PC[i % 7];
     for (let i = 0; i < count; i++) box.append(mk(note(i), "wk", i * ww, ww));
     for (let i = 0; i < count - 1; i++) if ([0, 1, 3, 4, 5].includes(i % 7)) box.append(mk(note(i) + 1, "bk", (i + 1) * ww - ww * .3, ww * .6));
@@ -1603,8 +1763,9 @@ function actions() {
       applyPatchBytes(d.values); toast(`Patch "${d.preset}" loaded into preset ${S.preset + 1}. Save it in the synth to keep it.`);
     } catch (err) { toast("Import failed: " + err.message); }
   };
-  $("#octDown").onclick = () => { S.oct = clamp(S.oct - 1, -2, 2); drawPiano(); markSynthKeys(); };
-  $("#octUp").onclick = () => { S.oct = clamp(S.oct + 1, -2, 2); drawPiano(); markSynthKeys(); };
+  $("#pbarMore").onclick = e => { const o = $(".pbar").classList.toggle("open"); e.currentTarget.setAttribute("aria-expanded", String(o)); e.currentTarget.textContent = o ? "Less" : "More"; };
+  $("#octDown").onclick = () => { S.oct = clamp(S.oct - 1, -2, 2); COARSE ? buildPiano() : drawPiano(); markSynthKeys(); };
+  $("#octUp").onclick = () => { S.oct = clamp(S.oct + 1, -2, 2); COARSE ? buildPiano() : drawPiano(); markSynthKeys(); };
   $("#kmode").querySelectorAll("button").forEach(b => b.onclick = () => { S.kmode = b.dataset.m; store.set("jt4000.expanded.keymode", S.kmode); buildPiano(); });
   $("#connectBtn").onclick = () => { leaveSim(); S.midi ? refreshPorts(true) : connect(); };
   $("#portSel").onchange = () => selectPort();
@@ -1639,7 +1800,10 @@ fillPorts([]); $("#portSel").value = SIM; setBanner(OFFLINE);
 refreshAll(); drawActivity(); drawCpu();
 setInterval(drawCpu, 1000);
 setInterval(saveSession, 1000);
+if (!navigator.requestMIDIAccess) { setBanner(noMidiText()); $("#connectBtn").title = "This browser has no Web MIDI"; }
 if (location.hash === "#auto") connect();
+/* Works offline once it has been opened over https (or on this computer): the service worker keeps the page and the simulator. */
+if ("serviceWorker" in navigator && (location.protocol === "https:" || ["localhost", "127.0.0.1"].includes(location.hostname))) navigator.serviceWorker.register("sw.js").catch(() => { /* no offline copy: the page still works online */ });
 window.__editor = { S, seq, sim, onMessage, loadPreset, setParam, setSetup, runAction, pushSeq, useSim };
 })();
 </script>

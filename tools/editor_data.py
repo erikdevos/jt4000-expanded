@@ -1,6 +1,7 @@
 """Read the JT-4000 Expanded firmware's source and write the data the browser editor draws from.
 
     uv run tools/editor_data.py            # writes editor/data.js
+    uv run tools/editor_data.py --release  # the same without the list of uncommitted files, for a public site
 
 The presets, effect fields, envelopes, scales, chords and names come straight from
 firmware/main.c, so the editor shows what the firmware has and cannot drift from it.
@@ -207,7 +208,10 @@ def main() -> None:
     for line in git("log", "-n", "40", "--format=%h|%ad|%s", "--date=short"):
         h, d, subject = line.split("|", 2)
         history.append({"hash": h, "date": d, "subject": subject})
-    uncommitted = [ln[3:] for ln in git("status", "--short")]
+    # A site for the public leaves out the working tree's file names: --release.
+    uncommitted = (
+        [] if "--release" in sys.argv else [ln[3:] for ln in git("status", "--short")]
+    )
 
     data = {
         "history": history,
