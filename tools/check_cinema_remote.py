@@ -46,6 +46,20 @@ def main() -> None:
                     cur = None
         return [m for m in out if m[2] == 0x02]
 
+    def note_ons() -> list[int]:
+        """The notes the synth sent out since the last read (outside the SysEx messages)."""
+        raw = bytes(buf[: dll.jt_host_midi_out(buf, len(buf))])
+        out, i = [], 0
+        while i < len(raw):
+            if raw[i] == 0xF0:
+                while i < len(raw) and raw[i] != 0xF7:
+                    i += 1
+            elif raw[i] == 0x90 and i + 2 < len(raw):
+                out.append(raw[i + 1])
+                i += 2
+            i += 1
+        return out
+
     def cc(n: int, v: int) -> None:
         dll.jt_host_midi(0xB0, n, v)
 
@@ -137,6 +151,27 @@ def main() -> None:
         "a waveform above the last one is clamped (CC 20: 99 -> 10, eleven waveforms)",
     )
     check(d[4 + 39] == 8, "the voice limit is clamped to 8 (CC 67: 99 -> 8)")
+
+    cc(57, 1)
+    run(300)
+    note_ons()
+    dll.jt_host_midi(0x90, 60, 100)
+    dll.jt_host_midi(0x90, 64, 100)
+    run(1100)
+    got = note_ons()
+    check(
+        len(got) >= 4 and set(got) == {60, 64},
+        f"notes from USB MIDI go through the arpeggiator when it is on ({len(got)} notes, {sorted(set(got))})",
+    )
+    dll.jt_host_midi(0x80, 60, 0)
+    dll.jt_host_midi(0x80, 64, 0)
+    run(500)
+    note_ons()
+    run(600)
+    check(not note_ons(), "the arpeggio stops when the notes are let go")
+    cc(57, 0)
+    run(300)
+    dumps()
 
     cc(100, 1)
     run(200)

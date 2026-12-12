@@ -20,7 +20,7 @@ just flash cinema     # on the synth
 | LFO | Motion on or off (vibrato and a slow filter breath) | Motion amount |
 | FILTER | Filter envelope on or off | How far the filter opens |
 | AMP | Envelope PAD, LEAD, PLUCK, SWELL, HIT, ORGAN, STAB or BOW (this also switches a custom envelope from the editor back to a shape) | Envelope time: attack and release, 0.25 to 4 times |
-| ARP | Latch on or off | Reverb amount and length |
+| ARP | Arpeggiator on or off (tap), latch on or off (hold about half a second) | Reverb amount and length |
 | SETTINGS | PLAY or SEQ page | Octave, -2 to +2 |
 | SETTINGS + touch key | Preset 1 to 16 of the current bank (1 to 16, 17 to 32, 33 to 48, 49 to 64, 65 to 80, 81 to 96, 97 to 112) | |
 | SETTINGS held 0.6 s, nothing else touched | Opens the menu (see below) | |
@@ -29,8 +29,8 @@ just flash cinema     # on the synth
 
 The display shows the preset number, its family, the octave and `LT` (latch) or `SQ`
 (sequencer running). A `*` after the number marks a preset with tweaks. While you turn, it shows
-the value. The lights of LFO and FILTER show that the function is on, ARP lights while latch is
-on, and a button lights while it is held.
+the value. The lights of LFO and FILTER show that the function is on, ARP lights while the arpeggiator or
+latch is on (on the SEQ page: while the sequence runs), and a button lights while it is held.
 
 Holding SELECT shows what letting go does:
 
@@ -41,7 +41,13 @@ Holding SELECT shows what letting go does:
 | Over 3 s | Forget the saved tweaks, back to the factory sound |
 
 **Latch** keeps notes sounding after you let go of the keys. The next touch, after all keys
-were up, releases them and plays the new notes.
+were up, releases them and plays the new notes. Hold ARP for about half a second, without turning, to switch it
+on or off. With the arpeggiator on, latch freezes the arpeggio: let go of the keys and it keeps going until you play new notes.
+
+**Arpeggiator.** Tap ARP and the arpeggiator is on, in the mode you used last (UP the first time), at the rate and
+number of octaves of the menu (1/16 and one octave at first). Hold a key and it repeats at once; hold several and they
+play together as one arpeggio, lowest note first; let go and it stops. Tap ARP again to switch it off. The menu
+(items 25 to 27) picks UP, DOWN, UP DOWN or RANDOM, the rate and the octaves.
 
 ## What the presets copy
 
@@ -243,7 +249,7 @@ Hold SETTINGS for about 0.6 s without turning SELECT or touching a key: the SETT
 | 26 | ARP RATE | 1/8, 1/16, 1/32 or 1/16 triplet of the tempo |
 | 27 | ARP OCT | 1, 2 or 3 octaves |
 
-The ARP button's latch combines with the arpeggiator: latch some keys and the arpeggio keeps going. The tempo comes from the SEQ page (ARP hold and turn there). A chord uses up to four voices per key, so two held chord keys leave four. In arpeggiator mode the keys play the key's lowest chord note only.
+The arpeggiator plays the touch keys and also the notes that arrive over USB MIDI (the editor's keyboard and a DAW), together in one arpeggio. Latch combines with it: latch some keys or notes and the arpeggio keeps going. The tempo comes from the SEQ page (ARP hold and turn there). A chord uses up to four voices per key, so two held chord keys leave four. In arpeggiator mode the keys play the key's lowest chord note only.
 
 The setup record is saved when the menu closes and when you leave the SEQ page, and only if something changed. It stores the six playing settings, the tempo and the 16-step sequence, so **the sequence is now kept over power-off**. The play page shows `S` after the number when a scale is on and `A` when the arpeggiator is on.
 
@@ -341,7 +347,7 @@ whenever its state changes, from the page or from its own buttons, 80 ms after t
 Values above a field's range are clamped. The field order and the 40 bytes are checked at build time
 (`_Static_assert` in `main.c`) and by `tools/cinema_data.py`, so a new field must be added to the firmware, the
 generator and this table together. `just check-remote` sends these messages to the host build and checks what comes
-back. The notes sent from the page do not go through the arpeggiator, which only plays the touch keys.
+back. The notes sent from the page go through the arpeggiator when it is on, like the touch keys; latch is a button on the synth and has no control in the page.
 
 Checked in the host build and the ARM simulator, and the dump, program change and CC control were checked over USB on the synth. The step editor is checked in the browser and its control changes in the host build; it has not yet been tried on the synth with the page.
 

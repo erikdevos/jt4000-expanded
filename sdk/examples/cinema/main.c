@@ -11,7 +11,7 @@
  *   LFO              tap: motion on/off.             hold + turn: motion amount
  *   FILTER           tap: filter envelope on/off.    hold + turn: filter envelope amount
  *   AMP              tap: PAD LEAD PLUCK SWELL HIT.  hold + turn: envelope time
- *   ARP              tap: latch (PLAY) or run/stop (SEQ).  hold + turn: reverb (PLAY) or tempo (SEQ)
+ *   ARP              tap: arpeggiator on/off (PLAY) or run/stop (SEQ).  hold: latch (PLAY).  hold + turn: reverb (PLAY) or tempo (SEQ)
  *   SETTINGS         tap: PLAY / SEQ page.           hold + turn: octave.  hold + key: preset in this bank of 16
  *                    hold 0.6 s alone: the menu, 27 items: DRIVE DESTROY CRUSH DELAY DLY TIME DLY FEED
  *                    DLY DARK TAPE CHORUS FLANGER PHASER TREMOLO SHIMMER LIMIT NOISE PWM SYNC DRIFT
@@ -449,7 +449,11 @@ static volatile uint32_t channel_pressure;
 static uint32_t voice_age;
 /* Playing settings that belong to you and not to a preset. They live in the setup record. */
 static uint8_t g_scale, g_root, g_chord, g_arp, g_arp_rate = 1, g_arp_oct;     /* the rate starts at 1/16 */
-static volatile uint16_t arp_mask;      /* the keys the arpeggiator plays: held, or latched */
+static volatile uint16_t arp_mask;      /* the touch keys the arpeggiator plays: held, or latched */
+static uint32_t midi_down[4], midi_latched[4];      /* notes held on USB MIDI (any channel), and the ones latch keeps; one bit a note */
+static volatile uint32_t midi_arp[4];   /* what the arpeggiator plays from USB MIDI: both of the above */
+static volatile uint8_t arp_any;        /* the arpeggiator has something to play */
+static uint8_t arp_last = 1;            /* the mode the ARP button switches on: the last one chosen, UP at first */
 static int key_note[JT_KEYBOARD_KEYS];  /* the note each key started; for a chord, its lowest */
 static float last_note = -1.0f;         /* the note GLIDE slides from */
 static uint32_t voice_cursor;
@@ -650,7 +654,8 @@ static void start_step(int step) {
 }
 
 /* The arpeggiator runs in the audio interrupt on the sequencer's clock (a 16th note is one
- * sequencer step). It plays the keys in arp_mask, lowest first, over one to three octaves. */
+ * sequencer step). It plays the notes held (or latched) on the touch keys and on USB MIDI, lowest first, over one to
+ * three octaves. */
 #define GATE_PATTERN 0xAD6Du    /* sixteen steps, lowest bit first: x.xx.xx.x.xx.x.x */
 static const uint8_t ARP_NUM[4] = {2, 1, 1, 2}, ARP_DEN[4] = {1, 1, 2, 3};     /* 1/8, 1/16, 1/32, 1/16 triplet */
 static uint32_t arp_count, arp_open;
@@ -664,11 +669,17 @@ static void arp_release(void) {
 }
 
 static void arp_start(void) {
+    uint32_t have[4] = {midi_arp[0], midi_arp[1], midi_arp[2], midi_arp[3]};      /* one bit a note, from the keys and USB */
+    for (int k = 0; k < JT_KEYBOARD_KEYS; k++) {
+        if (!(arp_mask & JT_KEYBOARD_BIT(k))) continue;
+        int n = key_note[k] & 127;
+        have[n >> 5] |= 1u << (n & 31);
+    }
     int notes[48], count = 0;
     for (int o = 0; o <= g_arp_oct; o++) {
-        for (int k = 0; k < JT_KEYBOARD_KEYS; k++) {
-            if (!(arp_mask & JT_KEYBOARD_BIT(k))) continue;
-            int note = key_note[k] + 12 * o;
+        for (int n = 0; n < 128 && count < 48; n++) {
+            if (!(have[n >> 5] & (1u << (n & 31)))) continue;
+            int note = n + 12 * o;
             notes[count++] = note > 127 ? 127 : note;
         }
     }
@@ -1333,7 +1344,7 @@ static void render(int16_t *out, int n) {
             sequence_note_active = (uint32_t)step_active((int)step_index);
         }
 
-        if (g_arp && arp_mask) {
+        if (g_arp && arp_any) {
             if (++arp_count >= arp_step) {
                 arp_count = 0;
                 arp_release();
@@ -1829,9 +1840,32 @@ static void key_off(int k) {
     jt_midi_send(0x80, (uint8_t)key_note[k], 0);
 }
 
-/* Turning the arpeggiator on hands the held keys to it; turning it off plays them again. */
+static const char *const ARP_NAME[5] = {"OFF", "UP", "DOWN", "UP DOWN", "RANDOM"};
+
+/* What the arpeggiator has to play: the touch keys, and the notes on USB MIDI. */
+static void arp_refresh(void) {
+    uint32_t any = arp_mask;
+    jt_irq_off();
+    for (int i = 0; i < 4; i++) {
+        midi_arp[i] = midi_down[i] | midi_latched[i];
+        any |= midi_arp[i];
+    }
+    arp_any = any != 0;
+    jt_irq_on();
+}
+
+/* Turning the arpeggiator on hands the held keys, and the notes held on USB MIDI, to it; turning it off plays them again. */
 static void arp_mode_changed(int was_on) {
     uint16_t keys = (uint16_t)(sounding_keys | latched_keys);
+    if (g_arp) arp_last = g_arp;
+    for (int n = 0; n < 128; n++) {
+        if (!(midi_down[n >> 5] & (1u << (n & 31)))) continue;
+        jt_irq_off();
+        if (g_arp && !was_on) note_off(32 + n);
+        else if (!g_arp && was_on) note_on(n, 100, 32 + n);
+        jt_irq_on();
+    }
+    if (!g_arp) for (int i = 0; i < 4; i++) midi_latched[i] = 0;      /* a latched USB note has nothing to sound on without the arpeggiator */
     for (int k = 0; k < JT_KEYBOARD_KEYS; k++) {
         if (!(keys & JT_KEYBOARD_BIT(k))) continue;
         if (g_arp && !was_on) {
@@ -1845,6 +1879,7 @@ static void arp_mode_changed(int was_on) {
             jt_irq_on();
         }
     }
+    arp_refresh();
 }
 
 /* The setup record: what is not part of a preset. Saved when the menu closes and when the
@@ -1866,6 +1901,7 @@ static void setup_load(void) {
     g_root = st.root;
     g_chord = st.chord;
     g_arp = st.arp;
+    if (g_arp) arp_last = g_arp;
     g_arp_rate = st.arp_rate;
     g_arp_oct = st.arp_oct;
     bpm = st.bpm;
@@ -1895,6 +1931,8 @@ static void release_latched(void) {
         if (latched_keys & bit) key_off(k);
     }
     latched_keys = 0;
+    for (int i = 0; i < 4; i++) midi_latched[i] = 0;
+    arp_refresh();
 }
 
 /* Turning SELECT while a function button is held sets how much of that function. */
@@ -1984,9 +2022,12 @@ static void tap(int button) {
             jt_irq_on();
             view(transport ? "RUN" : "STOP", "SEQUENCE", -1, "", 800);
         } else {
-            latch = !latch;
-            if (!latch) release_latched();
-            view("LATCH", latch ? "ON" : "OFF", -1, "", 1000);
+            /* a tap switches the arpeggiator on, in the mode last used (UP at first), or off; holding the button is latch */
+            int was_on = g_arp != 0;
+            g_arp = was_on ? 0 : arp_last;
+            arp_mode_changed(was_on);
+            setup_dirty = 1;
+            view("ARP", ARP_NAME[g_arp], -1, "", 1000);
         }
         break;
     default:
@@ -2011,7 +2052,6 @@ static const char *const SCALE_NAME[9] = {"OFF", "MAJOR", "MINOR", "DORIAN", "LY
 static const char *const ROOT_NAME[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 static const char *const CHORD_NAME[12] = {"OFF", "OCTAVE", "FIFTH", "FIFTH+OCT", "MAJOR", "MINOR",
                                            "SUS4", "MAJOR 7", "MINOR 7", "ADD 9", "TRIAD", "SEVENTH"};
-static const char *const ARP_NAME[5] = {"OFF", "UP", "DOWN", "UP DOWN", "RANDOM"};
 static const char *const RATE_NAME[4] = {"1/8", "1/16", "1/32", "1/16 TRIP"};
 static const char *const OCT_NAME[3] = {"1 OCTAVE", "2 OCTAVES", "3 OCTAVES"};
 
@@ -2277,7 +2317,7 @@ int main(void) {
     int knob_value[2] = {650, 260}, knob_owned[2] = {0, 0};
     int32_t encoder_last, encoder_remainder = 0;
     uint8_t event[4], last_leds = 0xFF;
-    uint32_t frame = 0, select_down_at = 0, settings_down_at = 0;
+    uint32_t frame = 0, select_down_at = 0, settings_down_at = 0, arp_down_at = 0;
 #if CINEMA_DIAG
     uint32_t last_diag = 0;
 #endif
@@ -2410,6 +2450,7 @@ int main(void) {
             if (seq_page && !menu) select_press_step();
         }
         if (pressed & BTN_SETTINGS) settings_down_at = now;
+        if (pressed & BTN_ARP) arp_down_at = now;
 
         /* SELECT turns: a held function button takes them, else preset or step pitch. */
         int32_t enc = jt_encoder();
@@ -2460,14 +2501,22 @@ int main(void) {
         }
         playing_keys = stable_keys;
         arp_mask = (uint16_t)(sounding_keys | latched_keys);
+        arp_refresh();
 
         /* Buttons act when let go, so a hold can still turn into a tweak. */
         for (int b = 0; b < 6; b++) {
             uint8_t bit = (uint8_t)(1u << b);
             if ((released & bit) && !(used & bit)) {
                 /* SETTINGS held about half a second without turning or touching opens the menu. */
-                if (b == 5 && now - settings_down_at >= 600) menu = !menu;
-                else tap(b);
+                if (b == 5 && now - settings_down_at >= 600) {
+                    menu = !menu;
+                } else if (b == 4 && !seq_page && !menu && now - arp_down_at >= 600) {
+                    latch = !latch;             /* ARP held about half a second without turning: latch */
+                    if (!latch) release_latched();
+                    view("LATCH", latch ? "ON" : "OFF", -1, "", 1000);
+                } else {
+                    tap(b);
+                }
             }
         }
         if ((released & BTN_SELECT) && !(used & BTN_SELECT) && menu) {
@@ -2489,14 +2538,30 @@ int main(void) {
             int kind = event[0] & 0x0F;
             int note = event[2];
             int owner = 32 + note;
+            const uint32_t bit = 1u << (note & 31);
+            uint32_t *down = &midi_down[(note >> 5) & 3], *held = &midi_latched[(note >> 5) & 3];
             if (kind == 9 && event[3]) {
-                jt_irq_off();
-                note_on(note, event[3], owner);
-                jt_irq_on();
+                if (g_arp && latch && !sounding_keys && !(midi_down[0] | midi_down[1] | midi_down[2] | midi_down[3]))
+                    release_latched();          /* the first note of a new phrase lets the latched one go */
+                *down |= bit;
+                *held &= ~bit;
+                if (g_arp) {
+                    arp_refresh();              /* the arpeggiator plays it */
+                } else {
+                    jt_irq_off();
+                    note_on(note, event[3], owner);
+                    jt_irq_on();
+                }
             } else if (kind == 8 || kind == 9) {
-                jt_irq_off();
-                note_off(owner);
-                jt_irq_on();
+                if (g_arp && latch && (*down & bit)) *held |= bit;      /* latch keeps it in the arpeggio */
+                *down &= ~bit;
+                if (g_arp) {
+                    arp_refresh();
+                } else {
+                    jt_irq_off();
+                    note_off(owner);
+                    jt_irq_on();
+                }
             } else if (kind == 0xB && event[2] == 1) {
                 mod_wheel = event[3];
             } else if (kind == 0xB && remote_cc(event[2], event[3])) {
@@ -2540,7 +2605,7 @@ int main(void) {
         uint8_t leds = stable_panel & BTN_FUNCTIONS;
         if (patch.motion_on) leds |= JT_LED_LFO;
         if (patch.fenv_on) leds |= JT_LED_FILTER;
-        if (seq_page ? (int)transport : latch) leds |= JT_LED_ARP;
+        if (seq_page ? (int)transport : (g_arp || latch)) leds |= JT_LED_ARP;
         if (seq_page || menu) leds |= JT_LED_SETTINGS;
         if (leds != last_leds) {
             jt_leds(leds);
