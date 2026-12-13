@@ -45,6 +45,70 @@ Every control, every preset, the menu and the protocol the editor speaks:
 - Patches, libraries and patterns can be exported and imported as files.
 - Laid out for phones and tablets, and installable as a web app. See [On a phone or tablet](#on-a-phone-or-tablet).
 
+## Playing the synth
+
+Most functions have no label on the panel, so here is what the buttons do. **Tap** is a short press.
+**Hold and turn** means: keep the button down and turn SELECT, the push encoder. While you turn, the
+display shows the value.
+
+| Control | Tap | Hold and turn SELECT |
+|---|---|---|
+| 16 touch keys | Play notes (or the notes of a scale, or chords: see the menu) | |
+| Cutoff and resonance | The analog filter and the voice filters | |
+| SELECT turn | Previous or next preset (1 to 112) | |
+| OSC | Next waveform | Detune: how wide the oscillators spread |
+| LFO | Motion on or off (vibrato and a slow filter breath) | How much motion |
+| FILTER | Filter envelope on or off | How far the filter opens |
+| AMP | Next envelope shape | Envelope time: attack and release |
+| ARP | Arpeggiator on or off | Reverb amount and length |
+| SETTINGS | Switch between the PLAY and SEQ pages | Octave, -2 to +2 |
+
+### Hidden functions
+
+- **Pick a preset quickly:** hold SETTINGS and touch one of the 16 keys. Key 1 to 16 is preset 1 to 16
+  *of the bank you are in* (banks are 1 to 16, 17 to 32, and so on). SELECT steps through all presets in
+  order, so turning it past the end of a bank takes you to the next one.
+- **Save your tweaks:** change a sound with the buttons or the menu (a `*` appears after the preset
+  number), then hold SELECT for 1 to 3 seconds. It is saved for that preset and survives power-off.
+  Release sooner (under 1 s) to drop your tweaks and go back to the saved sound. Hold for over 3 seconds
+  to forget the saved tweaks and go back to the factory sound. The display shows what releasing will do.
+- **Your own sounds:** presets 97 to 112 are USER slots, a plain pad to build on. Shape one, then
+  save it the same way.
+- **Arpeggiator:** tap ARP. Hold a key and it repeats at once; hold several and they play as one
+  arpeggio. Tap ARP again to switch it off. The mode (UP, DOWN, UP DOWN, RANDOM), the rate and the
+  octaves are in the menu, items 25 to 27. It also plays notes that arrive over USB MIDI.
+- **Latch:** hold ARP for about half a second without turning. Notes keep sounding after you let go; the
+  next touch releases them and plays the new ones. With the arpeggiator on, latch keeps the arpeggio running.
+  Hold ARP again to switch latch off.
+- **Menu (effects and settings):** hold SETTINGS for about 0.6 seconds, without touching anything else.
+  The SETTINGS light stays on and the display shows an item with its value, for example `08/27`.
+  Turn SELECT to change the value, press SELECT for the next item, hold SELECT for half a second for the
+  previous one. Tap SETTINGS to close. The keys keep playing while the menu is open.
+  - **Items 1 to 21 are the sound and effects of the current preset:** drive, destroy, crush, delay (with
+    time, feedback and darkness), tape wobble, chorus, flanger, phaser, tremolo, shimmer, limiter, noise,
+    pwm, sync, drift, glide, gate and ring modulation. Everything is off at 0. They are saved with the
+    preset's tweaks.
+  - **Items 22 to 27 are for playing** and are saved separately: scale, root note, chord, arpeggiator
+    mode, arpeggiator rate and arpeggiator octaves.
+- **Tempo:** tap SETTINGS to go to the SEQ page, then hold ARP and turn SELECT (60 to 180 BPM). The
+  arpeggiator, the tremolo, the gate and the sequencer all follow this tempo. If a MIDI clock arrives
+  over USB (from a DAW or a drum machine), the synth follows that instead and the SEQ page shows
+  `EXT RUN` or `EXT STOP`.
+- **Step sequencer (SEQ page):** touch a key to select one of 16 steps, turn SELECT for its pitch, press
+  SELECT to switch the step on or off, and tap ARP to run or stop. The sequence plays with the current
+  preset and is kept over power-off.
+- **Scales and chords:** pick a scale in the menu (item 22) and all 16 keys play notes of that scale, so
+  nothing sounds wrong. Pick a chord (item 24) and every key plays a chord.
+
+### What the display shows
+
+The play page shows the preset number, its family (for example PAD or ACD), the octave, and:
+`*` for a preset with tweaks, `LT` when latch is on, `SQ` when the sequencer runs, `S` when a scale is
+on and `A` when the arpeggiator is on. The lights of LFO and FILTER show that the function is on, and
+ARP lights while the arpeggiator or latch is on.
+
+Every control, every preset and every menu item in full: [`firmware/README.md`](firmware/README.md).
+
 ## Quick start
 
 ### Use the editor
