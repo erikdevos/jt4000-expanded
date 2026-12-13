@@ -513,7 +513,7 @@ button, select, summary, .tab { touch-action: manipulation; }
         <div class="sec"><h2><i class="led" id="led-mod"></i>Motion and pitch</h2><div class="ctls c3" id="g-mod"></div></div>
       </div>
       <div class="pt fx">
-        <div class="sec"><h2><i class="led" id="led-dist"></i>Distortion</h2><div class="ctls c2" id="g-dist"></div></div>
+        <div class="sec"><h2><i class="led" id="led-dist"></i>Drive and distortion</h2><div class="ctls c2" id="g-dist"></div></div>
         <div class="sec"><h2><i class="led" id="led-modfx"></i>Modulation</h2><div class="ctls c3" id="g-modfx"></div></div>
         <div class="sec"><h2><i class="led" id="led-echo"></i>Echo</h2><div class="ctls c3" id="g-echo"></div></div>
         <div class="sec"><h2><i class="led" id="led-space"></i>Space and master</h2><div class="ctls c2" id="g-space"></div></div>
@@ -673,7 +673,7 @@ button, select, summary, .tab { touch-action: manipulation; }
 const D = window.EXPANDED;
 if (!D) { document.body.innerHTML = "<p style='padding:20px'>data.js is missing. Run <code>uv run tools/editor_data.py</code> and reload the page.</p>"; return; }
 const F = D.fields, IDX = Object.fromEntries(F.map((f, i) => [f, i]));
-const NF = F.length, NLOW = 34, CC_PATCH_HI = 62;     /* fields 0 to 33 sit at CC 20 to 53, the five envelope fields at CC 62 to 66 */
+const NF = F.length, NLOW = 34, CC_PATCH_HI = 62;     /* fields 0 to 33 sit at CC 20 to 53, the envelope fields, the voice limit and the distortion at CC 62 to 69 */
 const ccOf = i => i < NLOW ? CC_PATCH + i : CC_PATCH_HI + i - NLOW;
 const CC_PATCH = 20, CC_SETUP = 54, CC_TEMPO = 60, CC_TRANSPORT = 61, CC_STEP = 70, CC_CMD = 100;
 const NOTE = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
@@ -741,6 +741,8 @@ const P = {
   drift: { l: "Drift", f: off, h: "DRIFT: slow random wandering of pitch and cutoff per voice. Analog feel." },
   glide: { l: "Glide", f: v => v === 0 ? "off" : ms(15 * Math.pow(2, v * 0.0664)), h: "GLIDE: portamento from 15 ms to 1.5 s. Every new note slides from the previous one." },
   drive: { l: "Drive", f: off, h: "DRIVE: overdrive on every voice, after the filter. A soft clip with more gain as you turn it up; asymmetric, so even harmonics are added." },
+  dist: { l: "Distortion", f: off, h: "DIST: the sound of an overdriven amplifier on the whole mix: gain into two clipping stages, a little lopsided like a valve, then a speaker. Between Drive (soft, per voice) and Destroy (wrecked). Played chords grind into each other, which is the point." },
+  distdark: { l: "Dist dark", f: off, h: "DST DARK: the speaker after the distortion, a low-pass that goes from 5.5 kHz (open) to 1 kHz (dark). It only does something while Distortion is on." },
   destroy: { l: "Destroy", f: off, h: "DESTROY: a wavefolder followed by a hard clip, on every voice after the filter. The aliasing is deliberate." },
   crush: { l: "Crush", f: off, h: "CRUSH: reduction of sample rate and bit depth of the whole mix, from a pinch of grain down to a few kHz and 5 bits." },
   ring: { l: "Ring mod", f: off, h: "RING: ring modulation with a sine slightly above the last note (ratio 1.41, so inharmonic): bells, metal, sci-fi." },
@@ -1083,7 +1085,7 @@ function refreshParam(key) {
   } else if (r.type === "switch") r.input.setAttribute("aria-pressed", v ? "true" : "false");
   else [...r.input.children].forEach(b => b.setAttribute("aria-pressed", +b.dataset.v === v ? "true" : "false"));
   r.wrap.classList.toggle("mod", v !== fv);
-  r.wrap.classList.toggle("active", r.type === "range" && v !== 0 && !["detune", "sub", "interval", "time", "voices", "eatk", "edec", "esus", "erel", "fenv_amt", "motion", "dtime", "dfeed", "rev", "pmod", "fdec"].includes(key));
+  r.wrap.classList.toggle("active", r.type === "range" && v !== 0 && !["detune", "sub", "interval", "time", "voices", "eatk", "edec", "esus", "erel", "fenv_amt", "motion", "dtime", "dfeed", "rev", "pmod", "fdec", "distdark"].includes(key));
 }
 /* Turning a knob of a preset envelope first copies the preset's four numbers into the patch, then makes it custom. */
 function setEnvKnob(key, v) {
@@ -1099,7 +1101,7 @@ function buildControls() {
   add("g-env", [["eatk", {}], ["edec", {}], ["esus", {}], ["erel", {}], ["time", {}]]);
   add("g-flt", [["fenv_amt", {}], ["fdec", {}], ["fenv_on", { type: "switch" }]]);
   add("g-mod", [["motion_on", { type: "switch" }], ["motion", {}], ["drift", {}], ["glide", {}], ["pmod", {}], ["voices", {}]]);
-  add("g-dist", [["drive", {}], ["destroy", {}], ["crush", {}], ["ring", {}]]);
+  add("g-dist", [["drive", {}], ["dist", {}], ["distdark", {}], ["destroy", {}], ["crush", {}], ["ring", {}]]);
   add("g-modfx", [["phaser", {}], ["flange", {}], ["chorus", {}], ["tremolo", {}], ["gate", {}]]);
   add("g-echo", [["delay", {}], ["dtime", {}], ["dfeed", {}], ["dtone", {}], ["wobble", {}]]);
   add("g-space", [["rev", {}], ["shimmer", {}], ["limit", {}]]);
@@ -1141,7 +1143,7 @@ function drawViz() { drawEnvMain(); drawScope(); updateLeds(); drawRing(); markP
 function updateLeds() {
   const v = k => S.patch[IDX[k]], any = ks => ks.some(k => v(k) > 0), set = (id, on) => $("#led-" + id).classList.toggle("on", on);
   set("env", !!v("fenv_on")); set("mod", !!v("motion_on"));
-  set("dist", any(["drive", "destroy", "crush", "ring"])); set("modfx", any(["phaser", "flange", "chorus", "tremolo", "gate"]));
+  set("dist", any(["drive", "dist", "destroy", "crush", "ring"])); set("modfx", any(["phaser", "flange", "chorus", "tremolo", "gate"]));
   set("echo", any(["delay", "wobble"])); set("space", any(["rev", "shimmer", "limit"]));
 }
 function drawEnvMain() {
@@ -1669,18 +1671,18 @@ function buildInventory() {
     stat(String(D.presets.length), "presets: " + fac.length + " factory in six banks, 16 USER slots"), stat("8", "voices, each with 2 oscillators and a sub"),
     stat("8", "envelope shapes: " + D.envNames.join(", ")), stat(String(WAVES.length), "waveforms: " + WAVES.map(w => w[0].toLowerCase()).join(", ")),
     el("div", { class: "note", text: "Each voice has a resonant low-pass filter with its own envelope and poly-mod. On the synth the analog filter with the cutoff and resonance knobs comes after that." })));
-  const fxRows = [["drive", "Overdrive per voice, after the filter"], ["destroy", "Wavefolder and hard clip per voice"], ["crush", "Sample rate and bit reduction of the mix"], ["delay", "Echo with time, feedback and darkness"], ["wobble", "Tape wow and flutter"],
+  const fxRows = [["drive", "Overdrive per voice, after the filter"], ["dist", "Amp distortion on the mix: two clipping stages and a speaker"], ["destroy", "Wavefolder and hard clip per voice"], ["crush", "Sample rate and bit reduction of the mix"], ["delay", "Echo with time, feedback and darkness"], ["wobble", "Tape wow and flutter"],
     ["chorus", "Chorus with three taps"], ["flange", "Flanger"], ["phaser", "Phaser with four stages"], ["tremolo", "Tremolo on the tempo"], ["shimmer", "Octave grains in the reverb"], ["limit", "Master limiter"], ["noise", "Noise in every voice"],
     ["pwm", "Pulse width modulation"], ["sync", "Oscillator sync, swept by the envelope"], ["drift", "Analog drift"], ["glide", "Portamento"], ["gate", "Rhythmic gate"], ["ring", "Ring modulation"]];
   inv.append(card("Effects and sound options in the menu", "wide", list(fxRows.map(([f, d]) => [P[f].l, d, `${use(f)}/96`])),
-    el("div", { class: "note", text: "Right: in how many of the 96 factory presets the effect is on. The menu has 21 items that belong to the preset (the 18 above plus echo time, feedback and darkness)." })));
+    el("div", { class: "note", text: "Right: in how many of the 96 factory presets the effect is on. The menu has 23 items that belong to the preset (the 19 above plus echo time, feedback, echo darkness and speaker darkness)." })));
   inv.append(card("Play", "",
     list([["Scales", D.scales.slice(1).map(s => s.name.toLowerCase()).join(", ")], ["Chords", D.chordNames.slice(1).join(", ").toLowerCase()], ["Arpeggiator", `${D.arpNames.slice(1).join(", ").toLowerCase()}; ${D.rateNames.join(", ")}; 1 to 3 octaves`],
       ["Sequencer", "16 steps, -12 to +24 semitones, 60 to 180 BPM, plays with the preset and sends USB MIDI notes"], ["Latch", "Holds notes after release"]])));
   inv.append(card("Saving", "",
     list([["Tweaks", "per preset in the EEPROM: hold SELECT for 1 to 3 s to save, longer than 3 s resets to factory"], ["USER", "16 slots that start as a flat pad"], ["Setup", "scale, chord, arp, tempo and the whole sequence are kept after power-off"]])));
   inv.append(card("USB MIDI", "",
-    list([["In", "notes with velocity, program change 0 to 95, CC 1, aftertouch"], ["Out", "played notes and the sequence"], ["Editor", "CC 20 to 85 and 100 control the synth (the envelope fields sit at CC 62 to 66), a SysEx dump (F0 7D 02) reports its state back"], ["Load", "F0 7D 03 four times a second: load, voices, shedding"]])));
+    list([["In", "notes with velocity, program change 0 to 111, CC 1, aftertouch"], ["Out", "played notes and the sequence"], ["Editor", "CC 20 to 85 and 100 control the synth (the envelope fields, the voice limit and the distortion sit at CC 62 to 69), a SysEx dump (F0 7D 02) reports its state back"], ["Load", "F0 7D 03 four times a second: load, voices, shedding"]])));
   inv.append(card("Protecting the audio", "",
     list([["Above 85%", "dying voices release four times faster until the load is below 60%"], ["Above 92%", "emergency brake: one voice is dropped per block so the main loop does not starve"], ["RAM", "the audio code runs from RAM, without wait states"]]),
     el("div", { class: "note", text: "Heavy effects on top of held voices cost extra. The load meter in the header shows the worst block of the last moment." })));

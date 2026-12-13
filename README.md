@@ -26,7 +26,7 @@ risk is small.
 - **A voice limit** from eight voices down to mono, with glide.
 - **An arpeggiator** with latch that also plays notes from USB, and a **16-step sequencer** that
   survives power-off and **follows a MIDI clock**.
-- **A menu of effects and sound options**: drive, destroy, crush, echo, tape wobble, chorus,
+- **A menu of effects and sound options**: drive, amp-style distortion, destroy, crush, echo, tape wobble, chorus,
   flanger, phaser, tremolo, shimmer, limiter, noise, drift, gate and ring modulation, plus scales
   and chords on the touch keys.
 - Every button has a **tap and a hold-and-turn layer**, so most things are reachable without the menu.
@@ -76,19 +76,20 @@ display shows the value.
   save it the same way.
 - **Arpeggiator:** tap ARP. Hold a key and it repeats at once; hold several and they play as one
   arpeggio. Tap ARP again to switch it off. The mode (UP, DOWN, UP DOWN, RANDOM), the rate and the
-  octaves are in the menu, items 25 to 27. It also plays notes that arrive over USB MIDI.
+  octaves are in the menu, items 27 to 29. It also plays notes that arrive over USB MIDI.
 - **Latch:** hold ARP for about half a second without turning. Notes keep sounding after you let go; the
   next touch releases them and plays the new ones. With the arpeggiator on, latch keeps the arpeggio running.
   Hold ARP again to switch latch off.
 - **Menu (effects and settings):** hold SETTINGS for about 0.6 seconds, without touching anything else.
-  The SETTINGS light stays on and the display shows an item with its value, for example `08/27`.
+  The SETTINGS light stays on and the display shows an item with its value, for example `08/29`.
   Turn SELECT to change the value, press SELECT for the next item, hold SELECT for half a second for the
   previous one. Tap SETTINGS to close. The keys keep playing while the menu is open.
-  - **Items 1 to 21 are the sound and effects of the current preset:** drive, destroy, crush, delay (with
+  - **Items 1 to 23 are the sound and effects of the current preset:** drive, dist (an amplifier-style
+    distortion, with its own speaker darkness), destroy, crush, delay (with
     time, feedback and darkness), tape wobble, chorus, flanger, phaser, tremolo, shimmer, limiter, noise,
     pwm, sync, drift, glide, gate and ring modulation. Everything is off at 0. They are saved with the
     preset's tweaks.
-  - **Items 22 to 27 are for playing** and are saved separately: scale, root note, chord, arpeggiator
+  - **Items 24 to 29 are for playing** and are saved separately: scale, root note, chord, arpeggiator
     mode, arpeggiator rate and arpeggiator octaves.
 - **Tempo:** tap SETTINGS to go to the SEQ page, then hold ARP and turn SELECT (60 to 180 BPM). The
   arpeggiator, the tremolo, the gate and the sequencer all follow this tempo. If a MIDI clock arrives
@@ -97,8 +98,8 @@ display shows the value.
 - **Step sequencer (SEQ page):** touch a key to select one of 16 steps, turn SELECT for its pitch, press
   SELECT to switch the step on or off, and tap ARP to run or stop. The sequence plays with the current
   preset and is kept over power-off.
-- **Scales and chords:** pick a scale in the menu (item 22) and all 16 keys play notes of that scale, so
-  nothing sounds wrong. Pick a chord (item 24) and every key plays a chord.
+- **Scales and chords:** pick a scale in the menu (item 24) and all 16 keys play notes of that scale, so
+  nothing sounds wrong. Pick a chord (item 26) and every key plays a chord.
 
 ### What the display shows
 

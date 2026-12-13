@@ -13,7 +13,7 @@
  *   AMP              tap: PAD LEAD PLUCK SWELL HIT.  hold + turn: envelope time
  *   ARP              tap: arpeggiator on/off (PLAY) or run/stop (SEQ).  hold: latch (PLAY).  hold + turn: reverb (PLAY) or tempo (SEQ)
  *   SETTINGS         tap: PLAY / SEQ page.           hold + turn: octave.  hold + key: preset in this bank of 16
- *                    hold 0.6 s alone: the menu, 27 items: DRIVE DESTROY CRUSH DELAY DLY TIME DLY FEED
+ *                    hold 0.6 s alone: the menu, 29 items: DRIVE DIST DST DARK DESTROY CRUSH DELAY DLY TIME DLY FEED
  *                    DLY DARK TAPE CHORUS FLANGER PHASER TREMOLO SHIMMER LIMIT NOISE PWM SYNC DRIFT
  *                    GLIDE GATE RING (these belong to the preset) and SCALE ROOT CHORD ARP ARP RATE ARP OCT
  *                    (these are kept in the setup record). Tap closes it. In it, SELECT turn sets the
@@ -54,8 +54,15 @@
 #define SAVE_TAG_V5 JT_TAG('C', 'N', '0', '5')     /* the layout before the ADSR fields: 34 bytes, still read */
 #define V5_BYTES 34
 #define SAVE_STRIDE 48          /* bytes of EEPROM per preset: 40 of patch + 8 of record header, no room left */
+#define SAVED_BYTES 40          /* the patch bytes a CN07 record holds: the first 40 fields */
 #define SETUP_AT (LEGACY_PRESETS * SAVE_STRIDE)     /* one more record after the first 96 presets: scale, arp, tempo, sequence */
 #define SETUP_TAG JT_TAG('C', 'S', '0', '1')
+/* The fields after the first 40 (the distortion) do not fit in the 48 byte slots, so they have a small record of
+ * their own after the last slot: tag CX01, a slot per preset slot. A preset saved before they existed has no such
+ * record, and then they keep the factory value. */
+#define EXTRA_AT (SETUP_AT + (PRESETS - LEGACY_PRESETS + 1) * SAVE_STRIDE)
+#define EXTRA_STRIDE 16
+#define EXTRA_TAG JT_TAG('C', 'X', '0', '1')
 
 /* The order the presets are played in. A preset number is a position in ORDER[]; the entry is the preset's slot,
  * the number it had before the presets were put in themes: the place of its sound in PRESET[] (through
@@ -94,6 +101,7 @@ static inline uint16_t save_at(int preset) {
     int s = ORDER[preset];
     return (uint16_t)(s < LEGACY_PRESETS ? s * SAVE_STRIDE : SETUP_AT + (s - LEGACY_PRESETS + 1) * SAVE_STRIDE);
 }
+static inline uint16_t extra_at(int preset) { return (uint16_t)(EXTRA_AT + ORDER[preset] * EXTRA_STRIDE); }
 
 /* The first three keep their numbers, so every saved patch sounds as it did. The rest are shapes from other synths:
  * a sine (the FM and additive sounds), a narrow pulse (the nasal pulse of mono leads), a trapezoid (a triangle with
@@ -159,13 +167,24 @@ enum { ENV_PAD, ENV_LEAD, ENV_PLUCK, ENV_SWELL, ENV_HIT, ENV_ORGAN, ENV_STAB, EN
 #define POLY_FIELDS \
     uint8_t voices;
 
+/* Distortion: the sound of an overdriven amplifier, on the summed voices. DRIVE is a soft clip on each voice and
+ * DESTROY wrecks it; this one is in between: two stages of clipping, a little lopsided like a valve, then a
+ * speaker-like roll-off. These two fields come last, after the 40 that the saved records hold, so that every record
+ * saved before them still reads (see EXTRA_AT). */
+#define DIST_FIELDS \
+    uint8_t dist;                   /* amplifier gain into two clipping stages, 0 off to 100 saturated */ \
+    uint8_t distdark;               /* the speaker: a two-pole low-pass after the clipping, 0 open (5.5 kHz) to 100 dark (1 kHz) */
+
 typedef struct { CORE_FIELDS } core_t;
 typedef struct { FX_FIELDS } fx_t;
 typedef struct { ENV_FIELDS } envf_t;
-typedef struct { CORE_FIELDS FX_FIELDS ENV_FIELDS POLY_FIELDS } patch_t;
-typedef struct { ENV_FIELDS POLY_FIELDS } ex_t;     /* what a factory preset may set besides core and fx: a custom ADSR, a voice limit */
+typedef struct { CORE_FIELDS FX_FIELDS ENV_FIELDS POLY_FIELDS DIST_FIELDS } patch_t;
+typedef struct { ENV_FIELDS POLY_FIELDS DIST_FIELDS } ex_t;     /* what a factory preset may set besides core and fx: a custom ADSR, a voice limit, distortion */
 _Static_assert(SETUP_AT + (PRESETS - LEGACY_PRESETS + 1) * SAVE_STRIDE <= JT_STORE_SIZE, "the saved tweaks must fit in the EEPROM");
-_Static_assert(sizeof(patch_t) + 8 <= SAVE_STRIDE, "a patch and its record header must fit in one EEPROM slot");
+_Static_assert(SAVED_BYTES + 8 <= SAVE_STRIDE, "a patch and its record header must fit in one EEPROM slot");
+_Static_assert(sizeof(patch_t) >= SAVED_BYTES, "the patch holds at least the bytes of the CN07 record");
+_Static_assert(sizeof(patch_t) - SAVED_BYTES + 8 <= EXTRA_STRIDE, "the fields after the CN07 record and their header must fit in one extras slot");
+_Static_assert(EXTRA_AT + PRESETS * EXTRA_STRIDE <= JT_STORE_SIZE, "the extras records must fit in the EEPROM");
 _Static_assert(sizeof(core_t) + sizeof(fx_t) == V5_BYTES, "the 34 byte layout of the earlier firmware");
 _Static_assert(sizeof(core_t) + sizeof(fx_t) + sizeof(envf_t) == V6_BYTES, "the 39 byte layout of the firmware before the voice limit");
 
@@ -1191,8 +1210,11 @@ static float chorus_d[3], flange_d, trem_g = 1.0f, gate_g = 1.0f, gate_pos, ring
 static float ap_x[4], ap_y[4], ph_last;
 static float crush_held;
 static uint32_t crush_count;
+static float dist_dc, dist_l1, dist_l2;      /* the distortion's DC blocker and its two low-pass poles */
 
 typedef struct {
+    float dist_gain, dist_bias, dist_comp, dist_lp;
+    int dist_on;
     float crush_amt, crush_levels, ring_amt, ring_inc, phaser_amt, ph_a, flange_amt, flange_step, chorus_amt, trem_depth, trem_step, gate_depth, gate_target, delay_mix, delay_feed, mix_rev, tone_coef, dly_mod_target, shimmer_amt;
     float chorus_step[3];
     uint32_t crush_hold, delay_samples;
@@ -1201,6 +1223,8 @@ typedef struct {
 static fxp_t FX;
 
 static RAMFN void effects_block(int16_t *out, const float *mixbuf, int n) {
+    const int dist_on = FX.dist_on;
+    const float dist_gain = FX.dist_gain, dist_bias = FX.dist_bias, dist_comp = FX.dist_comp, dist_lp = FX.dist_lp;
     const float crush_amt = FX.crush_amt;
     const float crush_levels = FX.crush_levels;
     const float ring_amt = FX.ring_amt;
@@ -1229,6 +1253,16 @@ static RAMFN void effects_block(int16_t *out, const float *mixbuf, int n) {
         float mix = mixbuf[i];
 
         float dry = mix * 0.24f;
+        if (dist_on) {
+            /* Two clipping stages, the first lopsided by a small bias (even harmonics, the valve), the
+             * second pushing what is left toward a square; the DC the bias makes is blocked, and the
+             * two-pole low-pass is the speaker, which also hides most of the aliasing. */
+            float y = sclip(sclip(dry * dist_gain + dist_bias) * 1.7f);
+            dist_dc += (y - dist_dc) * 0.002f;
+            dist_l1 += (y - dist_dc - dist_l1) * dist_lp;
+            dist_l2 += (dist_l1 - dist_l2) * dist_lp;
+            dry = dist_l2 * dist_comp;
+        }
         if (patch.crush) {
             if (++crush_count >= crush_hold) {
                 crush_count = 0;
@@ -1496,6 +1530,17 @@ static void render(int16_t *out, int n) {
         pitch_wobble = wobble_amt * (0.07f * wow + 0.012f * flutter);        /* semitones: about 7 cents at most */
         dly_mod_target = wobble_amt * (24.0f * wow + 2.5f * flutter);        /* samples at 16 kHz */
     }
+    /* Distortion: the gain grows with the square of the knob, so the first half is crunch and the second half is
+     * saturation; the level comes down as the gain goes up, so the loudness stays about the same. DST DARK moves the
+     * speaker's cutoff from 5.5 kHz to 1 kHz. */
+    const int dist_on = patch.dist != 0;
+    float dist_amt = (float)patch.dist * 0.01f;
+    float dist_gain = 1.0f + 40.0f * dist_amt * dist_amt;
+    float dist_bias = 0.12f * dist_amt;
+    float q = 1.0f - dist_amt, q2 = q * q, q4 = q2 * q2;
+    float dist_comp = 0.30f - 0.06f * dist_amt + 0.30f * q4 * q4;     /* about the level of the clean sound at every setting */
+    float dist_lp = 1.0f - jt_exp2(-(5500.0f * jt_exp2(-(float)patch.distdark * 0.025f)) * 0.000283f);
+    if (!dist_on) dist_dc = dist_l1 = dist_l2 = 0.0f;
     int limit_on = patch.limit != 0;
     if (limit_on) {
         lim_th = 0.9f - (float)patch.limit * 0.0065f;
@@ -1651,6 +1696,11 @@ static void render(int16_t *out, int n) {
     }
 
     const uint32_t t_vox = cycle_count();
+    FX.dist_on = dist_on;
+    FX.dist_gain = dist_gain;
+    FX.dist_bias = dist_bias;
+    FX.dist_comp = dist_comp;
+    FX.dist_lp = dist_lp;
     FX.crush_amt = crush_amt;
     FX.crush_levels = crush_levels;
     FX.ring_amt = ring_amt;
@@ -1947,9 +1997,19 @@ static void load_preset(int preset) {
     uint16_t at = save_at(preset);
     factory_patch(preset, &base);
     p = base;       /* a record of the earlier layout fills only its 34 bytes; the ADSR fields stay 0 */
-    if ((jt_store_load(at, SAVE_TAG, &p, (int)sizeof p) || jt_store_load(at, SAVE_TAG_V6, &p, V6_BYTES) ||
+    if ((jt_store_load(at, SAVE_TAG, &p, SAVED_BYTES) || jt_store_load(at, SAVE_TAG_V6, &p, V6_BYTES) ||
          jt_store_load(at, SAVE_TAG_V5, &p, V5_BYTES)) && patch_valid(&p))
         base = p;
+    {   /* the fields after the first 40 come from their own record, if there is one */
+        uint8_t extra[sizeof(patch_t) - SAVED_BYTES];
+        for (unsigned i = 0; i < sizeof extra; i++) extra[i] = ((const uint8_t *)&base)[SAVED_BYTES + i];
+        if (jt_store_load(extra_at(preset), EXTRA_TAG, extra, (int)sizeof extra)) {
+            int ok = 1;
+            for (unsigned i = 0; i < sizeof extra; i++) ok &= extra[i] <= 100;
+            if (ok)
+                for (unsigned i = 0; i < sizeof extra; i++) ((uint8_t *)&base)[SAVED_BYTES + i] = extra[i];
+        }
+    }
     preset_index = preset;
     jt_irq_off();
     bright_offset = is_user(preset) ? 0 : PRESET[table_index(preset)].bright;
@@ -1959,7 +2019,8 @@ static void load_preset(int preset) {
 }
 
 static void save_tweaks(int preset) {
-    if (jt_store_save(save_at(preset), SAVE_TAG, &patch, (int)sizeof patch)) {
+    if (jt_store_save(save_at(preset), SAVE_TAG, &patch, SAVED_BYTES) &&
+        jt_store_save(extra_at(preset), EXTRA_TAG, (const uint8_t *)&patch + SAVED_BYTES, (int)(sizeof patch - SAVED_BYTES))) {
         base = patch;
         view("SAVED", "", -1, "", 1000);
     } else {
@@ -1968,8 +2029,9 @@ static void save_tweaks(int preset) {
 }
 
 static void forget_tweaks(int preset) {
-    static const uint8_t blank[sizeof(patch_t) + 8];
+    static const uint8_t blank[SAVED_BYTES + 8], blank_extra[EXTRA_STRIDE];
     jt_store_write(save_at(preset), blank, (int)sizeof blank);
+    jt_store_write(extra_at(preset), blank_extra, (int)sizeof blank_extra);
     load_preset(preset);
     view("FACTORY", "", -1, "", 1000);
 }
@@ -1981,7 +2043,7 @@ static int latch;
 static int seq_page;
 static int menu;                    /* the global menu is open */
 static int menu_item;
-#define PATCH_ITEMS 21          /* the menu items that edit the patch; the rest are playing settings */
+#define PATCH_ITEMS 23          /* the menu items that edit the patch; the rest are playing settings */
 #define MENU_ITEMS (PATCH_ITEMS + 6)
 static int setup_dirty;
 static int selected_step;
@@ -2270,7 +2332,8 @@ typedef struct {
 } menu_t;
 
 static const menu_t MENU[MENU_ITEMS] = {
-    {"DRIVE", 100, 2, 0},   {"DESTROY", 100, 2, 0}, {"CRUSH", 100, 2, 0},   {"DELAY", 100, 2, 0},
+    {"DRIVE", 100, 2, 0},   {"DIST", 100, 2, 0},    {"DST DARK", 100, 2, 0}, {"DESTROY", 100, 2, 0},
+    {"CRUSH", 100, 2, 0},   {"DELAY", 100, 2, 0},
     {"DLY TIME", 100, 2, 0}, {"DLY FEED", 100, 2, 0}, {"DLY DARK", 100, 2, 0}, {"TAPE", 100, 2, 0},
     {"CHORUS", 100, 2, 0},  {"FLANGER", 100, 2, 0}, {"PHASER", 100, 2, 0}, {"TREMOLO", 100, 2, 0},
     {"SHIMMER", 100, 2, 0}, {"LIMIT", 100, 2, 0},   {"NOISE", 100, 2, 0},  {"PWM", 100, 2, 0},
@@ -2283,26 +2346,28 @@ static const menu_t MENU[MENU_ITEMS] = {
 static uint8_t *menu_ptr(int item) {
     switch (item) {
     case 0: return &patch.drive;
-    case 1: return &patch.destroy;
-    case 2: return &patch.crush;
-    case 3: return &patch.delay;
-    case 4: return &patch.dtime;
-    case 5: return &patch.dfeed;
-    case 6: return &patch.dtone;
-    case 7: return &patch.wobble;
-    case 8: return &patch.chorus;
-    case 9: return &patch.flange;
-    case 10: return &patch.phaser;
-    case 11: return &patch.tremolo;
-    case 12: return &patch.shimmer;
-    case 13: return &patch.limit;
-    case 14: return &patch.noise;
-    case 15: return &patch.pwm;
-    case 16: return &patch.sync;
-    case 17: return &patch.drift;
-    case 18: return &patch.glide;
-    case 19: return &patch.gate;
-    case 20: return &patch.ring;
+    case 1: return &patch.dist;
+    case 2: return &patch.distdark;
+    case 3: return &patch.destroy;
+    case 4: return &patch.crush;
+    case 5: return &patch.delay;
+    case 6: return &patch.dtime;
+    case 7: return &patch.dfeed;
+    case 8: return &patch.dtone;
+    case 9: return &patch.wobble;
+    case 10: return &patch.chorus;
+    case 11: return &patch.flange;
+    case 12: return &patch.phaser;
+    case 13: return &patch.tremolo;
+    case 14: return &patch.shimmer;
+    case 15: return &patch.limit;
+    case 16: return &patch.noise;
+    case 17: return &patch.pwm;
+    case 18: return &patch.sync;
+    case 19: return &patch.drift;
+    case 20: return &patch.glide;
+    case 21: return &patch.gate;
+    case 22: return &patch.ring;
     case PATCH_ITEMS + 0: return &g_scale;
     case PATCH_ITEMS + 1: return &g_root;
     case PATCH_ITEMS + 2: return &g_chord;
@@ -2398,7 +2463,8 @@ static void select_press_step(void) {
  * with one SysEx dump whenever its state changes, from the editor or from the buttons, so the
  * page always shows what the synth does. Any MIDI channel works.
  *
- *   CC 20 to 53   the 34 bytes of the patch in struct order (CORE_FIELDS then FX_FIELDS)
+ *   CC 20 to 53   the first 34 bytes of the patch in struct order (CORE_FIELDS then FX_FIELDS)
+ *   CC 62 to 69   the other eight: the ADSR fields, the voice limit, the distortion and its tone
  *   CC 54 to 59   scale, root, chord, arp, arp rate, arp octaves
  *   CC 60         tempo minus 60 (0 to 120)
  *   CC 61         sequencer: 64 or more runs, below 64 stops
@@ -2406,11 +2472,11 @@ static void select_press_step(void) {
  *   CC 100        1 send a dump now, 2 save the tweaks of this preset, 3 forget them (factory),
  *                 4 save the playing settings and the sequence
  *
- * The dump is F0 7D 02, the preset number (0 to 95), the 34 patch bytes, the six playing
+ * The dump is F0 7D 02, the preset number (0 to 111), the 42 patch bytes, the six playing
  * settings, tempo minus 60, the 16 steps as above, the sequencer state (0 or 1) and F7. */
 #define RC_PATCH 20
-#define RC_PATCH_BYTES 40
-#define RC_PATCH_LOW 34         /* the first 34 fields sit at CC 20 to 53; the ADSR fields and the voice limit follow at CC 62 to 67 */
+#define RC_PATCH_BYTES 42
+#define RC_PATCH_LOW 34         /* the first 34 fields sit at CC 20 to 53; the ADSR fields, the voice limit and the distortion follow at CC 62 to 69 */
 #define RC_PATCH_HIGH 62
 #define RC_SETUP 54
 #define RC_TEMPO 60
@@ -2418,12 +2484,12 @@ static void select_press_step(void) {
 #define RC_STEP 70
 #define RC_CMD 100
 #define RC_DUMP (3 + 1 + RC_PATCH_BYTES + 6 + 1 + STEPS + 1 + 1)
-_Static_assert(sizeof(patch_t) == RC_PATCH_BYTES, "the editor assumes a 40 byte patch");
+_Static_assert(sizeof(patch_t) == RC_PATCH_BYTES, "the editor assumes a 42 byte patch");
 
 static const uint8_t RC_PATCH_MAX[RC_PATCH_BYTES] = {
     WAVES - 1, 100, 100, 7, 100, 1, 100, 100, 100, 24, 1, 100, 100, 100, 100, 100, 100, 100,
     100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
-    1, 100, 100, 100, 100, VOICES};
+    1, 100, 100, 100, 100, VOICES, 100, 100};
 static const uint8_t RC_SETUP_MAX[6] = {8, 11, 11, 4, 3, 2};
 static uint8_t rc_sent[RC_DUMP];
 static uint32_t rc_dirty_since;

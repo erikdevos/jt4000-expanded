@@ -60,10 +60,11 @@ def main() -> None:
     fx = fields(src, "FX_FIELDS")
     envf = fields(src, "ENV_FIELDS")
     poly = fields(src, "POLY_FIELDS")
-    names = core + fx + envf + poly
-    if len(names) != 40:
+    dist = fields(src, "DIST_FIELDS")
+    names = core + fx + envf + poly + dist
+    if len(names) != 42:
         fail(
-            f"expected 40 patch fields, found {len(names)}: the firmware and editor protocol must change together"
+            f"expected 42 patch fields, found {len(names)}: the firmware and editor protocol must change together"
         )
 
     waves = re.findall(r"WAVE_(\w+)", block(src, "enum { WAVE_SAW", ";"))
@@ -135,7 +136,7 @@ def main() -> None:
         return slot if slot < 80 else slot - 16
 
     init_patch = core_values(init_row.group(1)) + [0] * (
-        len(fx) + len(envf) + len(poly)
+        len(fx) + len(envf) + len(poly) + len(dist)
     )
     if len(rows) != 96:
         fail(f"expected 96 factory presets, parsed {len(rows)}")
@@ -149,7 +150,7 @@ def main() -> None:
             patch = (
                 core_values(body)
                 + [fxs.get(i, {}).get(f, 0) for f in fx]
-                + [exs.get(i, {}).get(f, 0) for f in envf + poly]
+                + [exs.get(i, {}).get(f, 0) for f in envf + poly + dist]
             )
         presets.append(
             {

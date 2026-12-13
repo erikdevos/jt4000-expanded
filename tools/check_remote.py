@@ -18,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import panel
 
-DUMP_LEN = 69
+DUMP_LEN = 71
 
 
 def main() -> None:
@@ -93,6 +93,8 @@ def main() -> None:
         (65, 200),
         (66, 42),
         (67, 3),
+        (68, 80),
+        (69, 200),
     ]:
         cc(n, v)
     run(400)
@@ -105,13 +107,17 @@ def main() -> None:
         "a value above the field's range is clamped (CC 41: 200 -> 100)",
     )
     check(m[4 + 9] == 24, "the interval is clamped at 24 (CC 29: 99 -> 24)")
-    check(m[44] == 5 and m[50] == 40, "scale and tempo (minus 60) are set")
-    check(m[51] == 18 and m[52] == 0 and m[67] == 1, "steps and the run state are set")
+    check(m[46] == 5 and m[52] == 40, "scale and tempo (minus 60) are set")
+    check(m[53] == 18 and m[54] == 0 and m[69] == 1, "steps and the run state are set")
     check(
         m[4 + 34 : 4 + 39] == bytes([1, 30, 90, 100, 42]),
         "the five ADSR fields (CC 62 to 66) are set, 200 is clamped to 100",
     )
     check(m[4 + 39] == 3, "the voice limit (CC 67) is set")
+    check(
+        m[4 + 40 : 4 + 42] == bytes([80, 100]),
+        "the distortion and its tone (CC 68, 69) are set, 200 is clamped to 100",
+    )
     check(all(b < 0x80 for b in m[1:-1]), "the dump is 7-bit clean")
 
     cc(61, 0)
@@ -140,6 +146,32 @@ def main() -> None:
         print(
             "skip  editor/data.js not generated: run `just editor` or `uv run tools/editor_data.py`"
         )
+
+    # The distortion fields are saved in a record of their own (CX01): they must survive a preset change,
+    # belong to their preset only, and go away with "forget" (CC 100 = 3).
+    def tail(preset: int) -> list[int]:
+        dll.jt_host_midi(0xC0, preset, 0)
+        run(400)
+        d = dumps()[-1]
+        return list(d[4 + 40 : 4 + 42])
+
+    tail(5)
+    cc(68, 70)
+    cc(69, 30)
+    cc(100, 2)
+    run(900)
+    dumps()
+    check(tail(6) == [0, 0], "another preset has no distortion")
+    check(
+        tail(5) == [70, 30],
+        "the distortion and its darkness are saved with the preset (CC 100 = 2)",
+    )
+    cc(100, 3)
+    run(900)
+    check(
+        list(dumps()[-1][4 + 40 : 4 + 42]) == [0, 0],
+        "forgetting the tweaks (CC 100 = 3) takes the distortion away",
+    )
 
     dll.jt_host_midi(0xC0, 48, 0)
     run(400)

@@ -47,7 +47,7 @@ on or off. With the arpeggiator on, latch freezes the arpeggio: let go of the ke
 **Arpeggiator.** Tap ARP and the arpeggiator is on, in the mode you used last (UP the first time), at the rate and
 number of octaves of the menu (1/16 and one octave at first). Hold a key and it repeats at once; hold several and they
 play together as one arpeggio, lowest note first; let go and it stops. Tap ARP again to switch it off. The menu
-(items 25 to 27) picks UP, DOWN, UP DOWN or RANDOM, the rate and the octaves.
+(items 27 to 29) picks UP, DOWN, UP DOWN or RANDOM, the rate and the octaves.
 
 ## What the presets copy
 
@@ -214,42 +214,44 @@ Set an effect to 0 in the menu to hear a preset as it was.
 
 Hold SETTINGS for about 0.6 s without turning SELECT or touching a key: the SETTINGS light stays on and the display shows the menu item with a bar (or a word) and its place, for example `08/27`. Turn SELECT to change the value, press SELECT for the next item, hold SELECT for half a second for the previous one, tap SETTINGS (or hold it again) to close. The keys keep playing while the menu is open.
 
-**Items 1 to 21 belong to the preset.** A change shows the `*` on the play page, and SELECT held 1 to 3 s saves it with the other tweaks. Every effect is off at 0.
+**Items 1 to 23 belong to the preset.** A change shows the `*` on the play page, and SELECT held 1 to 3 s saves it with the other tweaks. Every effect is off at 0.
 
 | # | Item | Does |
 |---|---|---|
 | 1 | DRIVE | Overdrive on every voice, after its filter: a soft clip with more gain as you turn up, lopsided so it adds even harmonics |
-| 2 | DESTROY | A wavefolder followed by a hard clip, on every voice after its filter. It aliases on purpose |
-| 3 | CRUSH | Sample-rate and bit-depth reduction of the whole mix, from a hint of grit to a few kHz of sample rate and 5 bits |
-| 4 | DELAY | Echo level |
-| 5 | DLY TIME | Echo time, 60 ms to 250 ms |
-| 6 | DLY FEED | Echo feedback, from one repeat to a long trail; the repeats go through a soft clip so they saturate |
-| 7 | DLY DARK | A low-pass in the echo's feedback: every repeat gets duller, like tape |
-| 8 | TAPE | Tape wow and flutter: a slow pitch drift on every note (up to about 7 cents) and a wobble on the echo time |
-| 9 | CHORUS | A three-tap ensemble chorus. The output is mono, so it thickens and shimmers rather than widening |
-| 10 | FLANGER | A short swept delay with feedback |
-| 11 | PHASER | Four all-pass stages swept from 250 Hz to 2.3 kHz, with feedback |
-| 12 | TREMOLO | The level wobbles at eighth notes of the tempo |
-| 13 | SHIMMER | Octave-up grains of the signal go into the reverb and, a little, back into the echo line. Needs reverb: below 30 % of reverb mix it raises it to 30 % |
-| 14 | LIMIT | A master limiter: the ceiling goes down and the gain up as you turn it, so chords are level and pads glued together |
-| 15 | NOISE | White noise mixed into every voice before its filter: breath, wind, air |
-| 16 | PWM | Pulse-width modulation of the square wave (squares only): the string-machine sound |
-| 17 | SYNC | Oscillator B is hard-synced to A and swept upward by the filter envelope: the tearing sync-lead sound |
-| 18 | DRIFT | Slow random pitch and cutoff wander per voice: an analog feel |
-| 19 | GLIDE | Portamento, 15 ms to 1.5 s. Every new note slides from the last one |
-| 20 | GATE | A rhythmic gate in sixteenths of the tempo (a fixed pattern, `x.xx.xx.x.xx.x.x`): the steps that are off drop in level, with a 3 ms glide so nothing clicks. It follows the tempo of the SEQ page |
-| 21 | RING | Ring modulation by a sine a little over the last note's pitch (a ratio of 1.41, so the sidebands are not harmonic): bells, metal and sci-fi. 0 is off |
+| 2 | DIST | The sound of an overdriven amplifier, on the whole mix: gain into two clipping stages, the first lopsided by a small bias (even harmonics, like a valve), the second pushing what is left toward a square, with the DC blocked. The gain grows with the square of the knob: the first half is crunch, the second half saturation, and the level comes down as the gain goes up. Chords grind into each other because it sits after the voices are summed. It sits between DRIVE (a soft clip on each voice) and DESTROY (a wavefolder, aliasing on purpose) |
+| 3 | DST DARK | The speaker after DIST: a two-pole low-pass from 5.5 kHz (0, open) to 1 kHz (100, dark). It only does something while DIST is on |
+| 4 | DESTROY | A wavefolder followed by a hard clip, on every voice after its filter. It aliases on purpose |
+| 5 | CRUSH | Sample-rate and bit-depth reduction of the whole mix, from a hint of grit to a few kHz of sample rate and 5 bits |
+| 6 | DELAY | Echo level |
+| 7 | DLY TIME | Echo time, 60 ms to 250 ms |
+| 8 | DLY FEED | Echo feedback, from one repeat to a long trail; the repeats go through a soft clip so they saturate |
+| 9 | DLY DARK | A low-pass in the echo's feedback: every repeat gets duller, like tape |
+| 10 | TAPE | Tape wow and flutter: a slow pitch drift on every note (up to about 7 cents) and a wobble on the echo time |
+| 11 | CHORUS | A three-tap ensemble chorus. The output is mono, so it thickens and shimmers rather than widening |
+| 12 | FLANGER | A short swept delay with feedback |
+| 13 | PHASER | Four all-pass stages swept from 250 Hz to 2.3 kHz, with feedback |
+| 14 | TREMOLO | The level wobbles at eighth notes of the tempo |
+| 15 | SHIMMER | Octave-up grains of the signal go into the reverb and, a little, back into the echo line. Needs reverb: below 30 % of reverb mix it raises it to 30 % |
+| 16 | LIMIT | A master limiter: the ceiling goes down and the gain up as you turn it, so chords are level and pads glued together |
+| 17 | NOISE | White noise mixed into every voice before its filter: breath, wind, air |
+| 18 | PWM | Pulse-width modulation of the square wave (squares only): the string-machine sound |
+| 19 | SYNC | Oscillator B is hard-synced to A and swept upward by the filter envelope: the tearing sync-lead sound |
+| 20 | DRIFT | Slow random pitch and cutoff wander per voice: an analog feel |
+| 21 | GLIDE | Portamento, 15 ms to 1.5 s. Every new note slides from the last one |
+| 22 | GATE | A rhythmic gate in sixteenths of the tempo (a fixed pattern, `x.xx.xx.x.xx.x.x`): the steps that are off drop in level, with a 3 ms glide so nothing clicks. It follows the tempo of the SEQ page |
+| 23 | RING | Ring modulation by a sine a little over the last note's pitch (a ratio of 1.41, so the sidebands are not harmonic): bells, metal and sci-fi. 0 is off |
 
-**Items 22 to 27 are for playing and are not part of a preset.** They are kept in the setup record and survive power-off.
+**Items 24 to 29 are for playing and are not part of a preset.** They are kept in the setup record and survive power-off.
 
 | # | Item | Does |
 |---|---|---|
-| 22 | SCALE | OFF, MAJOR, MINOR, DORIAN, LYDIAN, PHRYGIAN, MAJ PENT, MIN PENT or HARM MIN. With a scale chosen each of the 16 keys is the next note of that scale from the root, so every key sounds right |
-| 23 | ROOT | The root note of the scale, C to B |
-| 24 | CHORD | One key plays a chord: OCTAVE, FIFTH, FIFTH+OCT, MAJOR, MINOR, SUS4, MAJOR 7, MINOR 7, ADD 9, or TRIAD and SEVENTH which stack thirds inside the chosen scale |
-| 25 | ARP | OFF, UP, DOWN, UP DOWN or RANDOM: the held or latched keys arpeggiate on the sequencer's tempo |
-| 26 | ARP RATE | 1/8, 1/16, 1/32 or 1/16 triplet of the tempo |
-| 27 | ARP OCT | 1, 2 or 3 octaves |
+| 24 | SCALE | OFF, MAJOR, MINOR, DORIAN, LYDIAN, PHRYGIAN, MAJ PENT, MIN PENT or HARM MIN. With a scale chosen each of the 16 keys is the next note of that scale from the root, so every key sounds right |
+| 25 | ROOT | The root note of the scale, C to B |
+| 26 | CHORD | One key plays a chord: OCTAVE, FIFTH, FIFTH+OCT, MAJOR, MINOR, SUS4, MAJOR 7, MINOR 7, ADD 9, or TRIAD and SEVENTH which stack thirds inside the chosen scale |
+| 27 | ARP | OFF, UP, DOWN, UP DOWN or RANDOM: the held or latched keys arpeggiate on the sequencer's tempo |
+| 28 | ARP RATE | 1/8, 1/16, 1/32 or 1/16 triplet of the tempo |
+| 29 | ARP OCT | 1, 2 or 3 octaves |
 
 The arpeggiator plays the touch keys and also the notes that arrive over USB MIDI (the editor's keyboard and a DAW), together in one arpeggio. Latch combines with it: latch some keys or notes and the arpeggio keeps going. The tempo comes from the SEQ page (ARP hold and turn there). A chord uses up to four voices per key, so two held chord keys leave four. In arpeggiator mode the keys play the key's lowest chord note only.
 
@@ -257,7 +259,7 @@ The setup record is saved when the menu closes and when you leave the SEQ page, 
 
 **The 16 USER presets** start as a plain square pad. Switch to one, shape it with the buttons and the menu, then hold SELECT 1 to 3 s: it is saved in that slot and survives power-off. Holding SELECT over 3 s puts the slot back to the plain pad.
 
-Saved tweaks are stored by slot (see Presets), so changing the order of the presets moves nothing that is saved. The slots of the supersaw and acid presets and the setup record sit after the first 96, so that nothing that was saved before they existed moved. Saved tweaks are stored as `CN07` records (40 bytes of patch, which fills the 48 bytes of a slot together with the 8 of the header: the next field needs a bigger slot). `CN06` (39 bytes, before the voice limit) and `CN05` (34 bytes, before the ADSR fields) are still read; they come back with the envelope of their shape and all eight voices. Records older than that are ignored.
+Saved tweaks are stored by slot (see Presets), so changing the order of the presets moves nothing that is saved. The slots of the supersaw and acid presets and the setup record sit after the first 96, so that nothing that was saved before they existed moved. Saved tweaks are stored as `CN07` records (the first 40 bytes of the patch, which fills the 48 bytes of a slot together with the 8 of the header). The fields after them, the distortion and its darkness, do not fit, so they are saved in a small `CX01` record of their own (16 bytes a slot, after the last preset slot). A preset saved before the distortion existed has no such record and keeps the factory value, which is 0: nothing saved earlier changes. `CN06` (39 bytes, before the voice limit) and `CN05` (34 bytes, before the ADSR fields) are still read; they come back with the envelope of their shape and all eight voices. Records older than that are ignored.
 
 ## Sequencer
 
@@ -359,13 +361,14 @@ whenever its state changes, from the page or from its own buttons, 80 ms after t
 | CC 20 to 53 | The first 34 bytes of the patch in struct order: `CORE_FIELDS`, then `FX_FIELDS` |
 | CC 62 to 66 | `ENV_FIELDS`: custom envelope on (0 or 1), attack, decay, sustain, release (0 to 100; times are 1 ms to 5 s on a log scale) |
 | CC 67 | `POLY_FIELDS`: the voice limit, 0 (all eight) to 8; 1 is mono |
+| CC 68, 69 | `DIST_FIELDS`: the distortion and its speaker darkness, 0 to 100 |
 | CC 54 to 59 | Scale, root, chord, arp, arp rate, arp octaves |
 | CC 60 | Tempo minus 60 |
 | CC 61 | Sequencer: 64 or more runs, below 64 stops |
 | CC 70 to 85 | Steps 1 to 16: 0 is a rest, else the pitch plus 13 |
 | CC 100 | 1 send a dump, 2 save the tweaks of this preset, 3 forget them, 4 save the playing settings and the sequence |
-| Program change | Preset 0 to 95 |
-| Dump `F0 7D 02` | Preset, 40 patch bytes, six playing settings, tempo minus 60, 16 steps, sequencer state, `F7` (69 bytes) |
+| Program change | Preset 0 to 111 |
+| Dump `F0 7D 02` | Preset, 42 patch bytes, six playing settings, tempo minus 60, 16 steps, sequencer state, `F7` (71 bytes) |
 | Load report `F0 7D 03` | Load, voices, shed, `F7` (7 bytes), four times a second whether or not anything changed. Load is the longest block of the last 250 ms in % of the time a block has, 0 to 127; over 100 means a block ran late. Voices is 0 to 8. Shed is 1 while the synth cuts releases short because the load is high. |
 
 Values above a field's range are clamped. The field order and the 40 bytes are checked at build time
