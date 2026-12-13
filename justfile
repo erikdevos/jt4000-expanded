@@ -48,7 +48,7 @@ clean:
 # Browser editor: patches, step sequencer, remote control over USB (Chrome or Edge) and a simulator of the synth (needs emcc)
 [group('preview')]
 editor port="8765":
-    {{ uv }} run tools/editor_data.py
+    {{ uv }} run --no-project tools/editor_data.py
     @if command -v emcc >/dev/null; then make wasm && cp build/wasm/expanded.wasm editor/expanded.wasm; else echo "emcc not found: the simulator in the editor is off (brew install emscripten)"; fi
     (open -a "Google Chrome" http://localhost:{{ port }} || open http://localhost:{{ port }}) >/dev/null 2>&1 &
     python3 -m http.server {{ port }} --bind 127.0.0.1 --directory editor
@@ -56,7 +56,7 @@ editor port="8765":
 # The editor on your local network, so that a phone on the same wifi can open it (plain http: no simulator sound, MIDI only)
 [group('preview')]
 editor-lan port="8766":
-    {{ uv }} run tools/editor_data.py --release
+    {{ uv }} run --no-project tools/editor_data.py --release
     @ip=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null); echo "Open on the phone: http://$ip:{{ port }}   (Ctrl-C stops it; everyone on this network can open the page meanwhile)"
     python3 -m http.server {{ port }} --bind 0.0.0.0 --directory editor
 
@@ -83,11 +83,11 @@ ios-ipa: site
 [group('preview')]
 site:
     @command -v emcc >/dev/null || { echo "error: emcc not found: the site would have no simulator (brew install emscripten)"; exit 1; }
-    {{ uv }} run tools/editor_data.py --release
+    {{ uv }} run --no-project tools/editor_data.py --release
     make wasm && cp build/wasm/expanded.wasm editor/expanded.wasm
     rm -rf build/site && mkdir -p build/site
     cp -R editor/. build/site/ && rm -f build/site/.gitignore
-    {{ uv }} run tools/editor_data.py
+    {{ uv }} run --no-project tools/editor_data.py
     @echo "built build/site: $(du -sh build/site | cut -f1)"
 
 # Run the firmware in a window that looks like the synth, with sound
