@@ -19,8 +19,9 @@ risk is small.
 
 - **Eight voices**, each with two oscillators and a triangle sub, through a velocity-aware resonant
   filter, a set of effects and a dark, damped reverb. The output is mono.
-- **112 presets** in seven banks: orchestra, keys and bass, dream, cinematic, retro 80s, 16 slots of
-  your own, and supersaw and acid. Tweaks can be saved per preset and survive power-off.
+- **112 presets** in seven themed banks: pads, strings and brass; keys, bass and leads; retro 80s;
+  dance (supersaw and acid); dream; cinematic and effects; and 16 slots of your own. Tweaks can be
+  saved per preset and survive power-off.
 - **Eleven waveforms**, including a supersaw, and a real **ADSR** envelope.
 - **A voice limit** from eight voices down to mono, with glide.
 - **An arpeggiator** with latch that also plays notes from USB, and a **16-step sequencer** that

@@ -691,7 +691,7 @@ const el = (tag, attrs = {}, ...kids) => {
   return e;
 };
 const FAMILY_NAMES = { PAD: "Pads", STR: "Strings", BRS: "Brass", KEY: "Keys", BAS: "Bass", LED: "Leads", FX: "Effects", DRM: "Dream", CIN: "Cinematic", RET: "Retro", USR: "User", SUP: "Supersaw", ACD: "Acid" };
-const BANK_NAMES = ["Orchestra", "Keys, bass, leads", "Dream", "Cinematic", "Retro 80s", "User", "Supersaw and acid"];
+const BANK_NAMES = ["Pads, strings, brass", "Keys, bass, leads", "Retro 80s", "Dance: supersaw and acid", "Dream", "Cinematic and effects", "User"];
 const famVar = f => `var(--f-${f.trim()})`;
 const store = {
   /* The keys were jt4000.cinema.* before the rename: they are still read until the new one is written. */
@@ -1652,8 +1652,8 @@ function buildMatrix() {
   t.append(body);
   const foot = el("tr", {}, el("td", { class: "rn", style: "position:sticky;left:0;text-align:left;padding-left:6px", text: "presets using this" }));
   F.forEach((f, i) => {
-    const n = D.presets.slice(0, 80).filter(p => { const v = p.patch[i]; return f === "wave" || f === "env" ? true : f === "pmod" ? v !== 50 : f === "interval" ? v !== 12 : v > 0; }).length;
-    foot.append(el("td", { text: f === "wave" || f === "env" ? "" : n, title: `${P[f].l}: ${n} of the 80 factory presets` }));
+    const n = D.presets.filter(p => p.family !== "USR").filter(p => { const v = p.patch[i]; return f === "wave" || f === "env" ? true : f === "pmod" ? v !== 50 : f === "interval" ? v !== 12 : v > 0; }).length;
+    foot.append(el("td", { text: f === "wave" || f === "env" ? "" : n, title: `${P[f].l}: ${n} of the 96 factory presets` }));
   });
   t.append(el("tfoot", {}, foot));
 }
@@ -1672,8 +1672,8 @@ function buildInventory() {
   const fxRows = [["drive", "Overdrive per voice, after the filter"], ["destroy", "Wavefolder and hard clip per voice"], ["crush", "Sample rate and bit reduction of the mix"], ["delay", "Echo with time, feedback and darkness"], ["wobble", "Tape wow and flutter"],
     ["chorus", "Chorus with three taps"], ["flange", "Flanger"], ["phaser", "Phaser with four stages"], ["tremolo", "Tremolo on the tempo"], ["shimmer", "Octave grains in the reverb"], ["limit", "Master limiter"], ["noise", "Noise in every voice"],
     ["pwm", "Pulse width modulation"], ["sync", "Oscillator sync, swept by the envelope"], ["drift", "Analog drift"], ["glide", "Portamento"], ["gate", "Rhythmic gate"], ["ring", "Ring modulation"]];
-  inv.append(card("Effects and sound options in the menu", "wide", list(fxRows.map(([f, d]) => [P[f].l, d, `${use(f)}/80`])),
-    el("div", { class: "note", text: "Right: in how many of the 80 factory presets the effect is on. The menu has 21 items that belong to the preset (the 18 above plus echo time, feedback and darkness)." })));
+  inv.append(card("Effects and sound options in the menu", "wide", list(fxRows.map(([f, d]) => [P[f].l, d, `${use(f)}/96`])),
+    el("div", { class: "note", text: "Right: in how many of the 96 factory presets the effect is on. The menu has 21 items that belong to the preset (the 18 above plus echo time, feedback and darkness)." })));
   inv.append(card("Play", "",
     list([["Scales", D.scales.slice(1).map(s => s.name.toLowerCase()).join(", ")], ["Chords", D.chordNames.slice(1).join(", ").toLowerCase()], ["Arpeggiator", `${D.arpNames.slice(1).join(", ").toLowerCase()}; ${D.rateNames.join(", ")}; 1 to 3 octaves`],
       ["Sequencer", "16 steps, -12 to +24 semitones, 60 to 180 BPM, plays with the preset and sends USB MIDI notes"], ["Latch", "Holds notes after release"]])));

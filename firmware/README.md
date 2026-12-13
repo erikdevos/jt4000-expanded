@@ -2,7 +2,7 @@
 
 JT-4000 Micro Expanded is played like a piano. Eight voices, each two oscillators and a triangle sub,
 pass through a velocity-aware resonant low-pass filter, a set of effects and a dark, damped reverb.
-SELECT steps through 112 presets: 96 factory sounds in six banks and 16 USER slots in the sixth bank. Bank 7, supersaw and acid, comes after the USER bank so that nothing you saved moves. Every button has two layers: a tap switches something, and holding the
+SELECT steps through 112 presets: 96 factory sounds in six banks and 16 USER slots in the seventh and last bank. Every button has two layers: a tap switches something, and holding the
 button while turning SELECT sets how much. The output is mono.
 
 ```sh
@@ -94,7 +94,7 @@ sync leads, breathy flutes and the chorus pads possible.
 
 ## Presets
 
-Bank 1 (SETTINGS + key 1 to 16) is orchestral, bank 2 is keys, bass, leads and effects, bank 3 is dream: warm, slow, with a long echo, bank 4 is cinematic (hits, drops, tension, frozen pads, choirs) and bank 5 is retro 80s (string machines, pulse leads, keys, flutes, bass). Bank 6 holds 16 empty USER slots.
+The presets are in themes, bank by bank (SETTINGS + key 1 to 16 picks within a bank): bank 1 is pads, strings and brass, bank 2 is keys, bass and leads, bank 3 is retro 80s (string machines, pulse leads, chord keys, flutes, bass), bank 4 is dance (supersaw and acid), bank 5 is dream (warm, slow, with a long echo), bank 6 is cinematic (hits, drops, tension, frozen pads, choirs) with the effects (drone, shimmer, riser, impact, zap) at the end, and bank 7 holds the 16 USER slots.
 
 | # | Name | Family | Character |
 |---|---|---|---|
@@ -116,93 +116,95 @@ Bank 1 (SETTINGS + key 1 to 16) is orchestral, bank 2 is keys, bass, leads and e
 | 16 | HORNS | BRS | Squares with a fifth on top: round and hollow |
 | 17 | GLASS | KEY | Bright triangles that decay, a faint pitch drift |
 | 18 | BELL | KEY | A fifth apart, a pitch that settles: it beats like a bell, with a little ring modulation |
-| 19 | JUNOKEYS | KEY | 80s chord keys: squares, a long soft pluck, light poly-mod |
-| 20 | MARIMBA | KEY | An octave up, very short |
-| 21 | SUB BASS | BAS | Deep and steady |
-| 22 | PLK BASS | BAS | The percussive Prophet bass |
-| 23 | OCTBASS | BAS | Bass with an octave on top |
-| 24 | REESE | BAS | Two wide saws and slow motion |
-| 25 | SAWLEAD | LED | A saw lead with vibrato |
-| 26 | SQRLEAD | LED | A square lead |
-| 27 | SOLO 5TH | LED | Lead with a fifth on top |
-| 28 | DRONE | FX | Dark, deep sub, long release, reverb held back |
-| 29 | RISER | FX | A held key opens slowly over several seconds |
-| 30 | IMPACT | FX | A low square with a hard start and a long tail |
-| 31 | ZAP | FX | A pitch that falls fast: poly-mod |
-| 32 | SHIMMER | FX | Triangles an octave apart, slow swell, large reverb |
-| 33 | VELVET | DRM | The big warm pad: soft squares, a little sub, calm motion |
-| 34 | TAPE SEA | DRM | Lo-fi: dark squares, much motion, slow poly-mod drift, a hint of drive |
-| 35 | AMBER | DRM | Round triangles, slow bloom |
-| 36 | MOONLIT | DRM | Airy triangles with a fifth on top, a long echo |
-| 37 | HAZE | DRM | Very wide squares, nearly still |
-| 38 | CHOIR 80 | DRM | A breathy ensemble: triangles, bowed attack, gentle drift |
-| 39 | MEMORY | DRM | A Juno-style chord pad with a rhythmic echo |
-| 40 | FADEOUT | DRM | The filter closes slowly, the echo repeats long |
-| 41 | MIRAGE | DRM | Triangles an octave apart, strong motion |
-| 42 | LULLABY | DRM | A music box: triangles a fifth apart, a long echo |
-| 43 | DREAMKEY | DRM | Soft 80s pluck keys on a big echo |
-| 44 | SLOWDIVE | DRM | A huge triangle wash with a hint of drive |
-| 45 | SUNSET | DRM | A soft, round horn pad, a fifth on top |
-| 46 | NEON | DRM | A soft triangle lead with a long echo |
-| 47 | DRIFT | DRM | A slowly moving pad with an unstable pitch |
-| 48 | AFTERGLO | DRM | The big closing pad: long swell, the longest echo |
-| 49 | BRAAM | CIN | A stacked-saw hit with a fifth: the blockbuster horn, a falling pitch |
-| 50 | TRAILER | CIN | A big slow brass chord with drive and a wide chorus |
-| 51 | DEEPHIT | CIN | A low square that drops in pitch, with fold-back distortion |
-| 52 | SUBDROP | CIN | A pure sub that falls a long way |
-| 53 | STING | CIN | A short stab an octave up for a cut |
-| 54 | TENSION | CIN | A slow rise of wide saws with noise, a phaser and a rhythmic gate |
-| 55 | WHISPER | CIN | A breathy noise-and-triangle pad |
-| 56 | ICE PAD | CIN | Triangles an octave apart, shimmer, cold |
-| 57 | MONOLITH | CIN | A huge dark sub drone with a hint of drive and fold |
-| 58 | FROZEN | CIN | A long frozen pad: heavy shimmer, a dark echo |
-| 59 | GHOSTS | CIN | Wide squares with PWM, a phaser, noise and drifting pitch |
-| 60 | OBLIVION | CIN | The big one: PWM, chorus, flanger, shimmer, a long echo |
-| 61 | CHOIR AH | CIN | An "ah" choir: triangles, bowed, a little breath, chorus |
-| 62 | WINDS | CIN | Mostly noise, a lot of motion and a phaser |
-| 63 | STRATOS | CIN | PWM squares with a chorus: a high-altitude string pad |
-| 64 | NOCTURNE | CIN | Soft plucked keys, a dark echo and a slow tremolo |
-| 65 | PWM STR | RET | A string machine: PWM squares and a deep chorus |
-| 66 | SOLINA | RET | The 70s string-ensemble sound: chorus, a phaser, a little tape wobble |
-| 67 | 80S BRS | RET | The saw brass of the 80s: fast attack, a scoop, a chorus |
-| 68 | SYNTHPOP | RET | Short squares on a soft echo: pop chords |
-| 69 | SYNC LD | RET | A hard-synced saw lead that sweeps with the filter envelope |
-| 70 | PWM LEAD | RET | A pulse lead with a chorus and a little glide |
-| 71 | CLAV | RET | A clavinet-like pluck: a short pulse, a fast filter |
-| 72 | ORGAN | RET | A drawbar-style organ: sub, octave, tremolo and a phaser |
-| 73 | E-PIANO | RET | A tine electric piano: triangles with an octave, tremolo and chorus |
-| 74 | VIBRAPH | RET | A vibraphone: a pluck with a deep tremolo |
-| 75 | FLUTE 70 | RET | A breathy 70s flute: triangles, noise, a little glide |
-| 76 | WHISTLE | RET | A thin whistle lead with glide |
-| 77 | SYNTHWAV | RET | A synthwave bass: a falling filter, a chorus |
-| 78 | NEON BAS | RET | A PWM square bass with glide |
-| 79 | ARPKEYS | RET | Plucked triangles with a fifth, made for the arpeggiator |
-| 80 | GALAXY | RET | A pad-lead hybrid: PWM, chorus, phaser, shimmer and drift |
-| 81 to 96 | USER 01 to 16 | USR | A plain pad to build on. Edit it, then hold SELECT 1 to 3 s to save it in that slot |
-| 97 | SUPERSAW | SUP | The trance chord: seven detuned saws a voice, a fast attack, four voices |
-| 98 | TRNC LD | SUP | A lead with glide and a dark echo, three voices |
-| 99 | HOOVER | SUP | The rave hoover as far as a sound like it can be built: wide supersaw, a pitch that scoops up from flat and a bit of drive |
-| 100 | SUPERPAD | SUP | A slow supersaw pad with a fifth on top, shimmer and chorus |
-| 101 | SUPR PLK | SUP | A plucked supersaw for arpeggios and sequences, with an echo |
-| 102 | SUPERBAS | SUP | A bass of two detuned supersaw voices with a sub |
-| 103 | SUPR STB | SUP | Short chord stabs with a falling filter |
-| 104 | SUPR MON | SUP | A mono supersaw lead: one voice, slides between notes, cheap on the CPU |
-| 105 | ACID 303 | ACD | The acid line: one saw, mono, slide, a filter envelope that opens wide and falls fast |
-| 106 | ACID SQR | ACD | The same with the square wave: hollower and more nasal |
-| 107 | RAVE ACD | ACD | Harder: more drive, a little fold and crush, a long echo |
-| 108 | ACIDBASS | ACD | A heavy acid bass with a sub and a slower filter decay |
-| 109 | SQUELCH | ACD | The filter envelope at its fastest and widest: all squelch |
-| 110 | ACID LD | ACD | An acid lead with an octave on top, glide and a dotted echo |
-| 111 | ACID SEQ | ACD | Short plucked notes for the step sequencer, with an echo |
-| 112 | ACID SUB | ACD | A square with a heavy sub and a slow filter decay: the acid drone |
+| 19 | MARIMBA | KEY | An octave up, very short |
+| 20 | VIBRAPH | KEY | A vibraphone: a pluck with a deep tremolo |
+| 21 | E-PIANO | KEY | A tine electric piano: triangles with an octave, tremolo and chorus |
+| 22 | CLAV | KEY | A clavinet-like pluck: a short pulse, a fast filter |
+| 23 | JUNOKEYS | KEY | 80s chord keys: squares, a long soft pluck, light poly-mod |
+| 24 | ORGAN | KEY | A drawbar-style organ: sub, octave, tremolo and a phaser |
+| 25 | SUB BASS | BAS | Deep and steady |
+| 26 | PLK BASS | BAS | The percussive Prophet bass |
+| 27 | OCTBASS | BAS | Bass with an octave on top |
+| 28 | REESE | BAS | Two wide saws and slow motion |
+| 29 | SAWLEAD | LED | A saw lead with vibrato |
+| 30 | SQRLEAD | LED | A square lead |
+| 31 | SOLO 5TH | LED | Lead with a fifth on top |
+| 32 | SYNC LD | LED | A hard-synced saw lead that sweeps with the filter envelope |
+| 33 | PWM STR | RET | A string machine: PWM squares and a deep chorus |
+| 34 | SOLINA | RET | The 70s string-ensemble sound: chorus, a phaser, a little tape wobble |
+| 35 | 80S BRS | RET | The saw brass of the 80s: fast attack, a scoop, a chorus |
+| 36 | SYNTHPOP | RET | Short squares on a soft echo: pop chords |
+| 37 | CHOIR 80 | RET | A breathy ensemble: triangles, bowed attack, gentle drift |
+| 38 | MEMORY | RET | A Juno-style chord pad with a rhythmic echo |
+| 39 | DREAMKEY | RET | Soft 80s pluck keys on a big echo |
+| 40 | SUNSET | RET | A soft, round horn pad, a fifth on top |
+| 41 | FLUTE 70 | RET | A breathy 70s flute: triangles, noise, a little glide |
+| 42 | WHISTLE | RET | A thin whistle lead with glide |
+| 43 | PWM LEAD | RET | A pulse lead with a chorus and a little glide |
+| 44 | NEON | RET | A soft triangle lead with a long echo |
+| 45 | SYNTHWAV | RET | A synthwave bass: a falling filter, a chorus |
+| 46 | NEON BAS | RET | A PWM square bass with glide |
+| 47 | ARPKEYS | RET | Plucked triangles with a fifth, made for the arpeggiator |
+| 48 | GALAXY | RET | A pad-lead hybrid: PWM, chorus, phaser, shimmer and drift |
+| 49 | SUPERSAW | SUP | The trance chord: seven detuned saws a voice, a fast attack, four voices |
+| 50 | TRNC LD | SUP | A lead with glide and a dark echo, three voices |
+| 51 | HOOVER | SUP | The rave hoover as far as a sound like it can be built: wide supersaw, a pitch that scoops up from flat and a bit of drive |
+| 52 | SUPERPAD | SUP | A slow supersaw pad with a fifth on top, shimmer and chorus |
+| 53 | SUPR PLK | SUP | A plucked supersaw for arpeggios and sequences, with an echo |
+| 54 | SUPERBAS | SUP | A bass of two detuned supersaw voices with a sub |
+| 55 | SUPR STB | SUP | Short chord stabs with a falling filter |
+| 56 | SUPR MON | SUP | A mono supersaw lead: one voice, slides between notes, cheap on the CPU |
+| 57 | ACID 303 | ACD | The acid line: one saw, mono, slide, a filter envelope that opens wide and falls fast |
+| 58 | ACID SQR | ACD | The same with the square wave: hollower and more nasal |
+| 59 | RAVE ACD | ACD | Harder: more drive, a little fold and crush, a long echo |
+| 60 | ACIDBASS | ACD | A heavy acid bass with a sub and a slower filter decay |
+| 61 | SQUELCH | ACD | The filter envelope at its fastest and widest: all squelch |
+| 62 | ACID LD | ACD | An acid lead with an octave on top, glide and a dotted echo |
+| 63 | ACID SEQ | ACD | Short plucked notes for the step sequencer, with an echo |
+| 64 | ACID SUB | ACD | A square with a heavy sub and a slow filter decay: the acid drone |
+| 65 | VELVET | DRM | The big warm pad: soft squares, a little sub, calm motion |
+| 66 | AMBER | DRM | Round triangles, slow bloom |
+| 67 | HAZE | DRM | Very wide squares, nearly still |
+| 68 | TAPE SEA | DRM | Lo-fi: dark squares, much motion, slow poly-mod drift, a hint of drive |
+| 69 | MOONLIT | DRM | Airy triangles with a fifth on top, a long echo |
+| 70 | LULLABY | DRM | A music box: triangles a fifth apart, a long echo |
+| 71 | NOCTURNE | DRM | Soft plucked keys, a dark echo and a slow tremolo |
+| 72 | CHOIR AH | DRM | An "ah" choir: triangles, bowed, a little breath, chorus |
+| 73 | WHISPER | DRM | A breathy noise-and-triangle pad |
+| 74 | MIRAGE | DRM | Triangles an octave apart, strong motion |
+| 75 | DRIFT | DRM | A slowly moving pad with an unstable pitch |
+| 76 | SLOWDIVE | DRM | A huge triangle wash with a hint of drive |
+| 77 | ICE PAD | DRM | Triangles an octave apart, shimmer, cold |
+| 78 | FROZEN | DRM | A long frozen pad: heavy shimmer, a dark echo |
+| 79 | FADEOUT | DRM | The filter closes slowly, the echo repeats long |
+| 80 | AFTERGLO | DRM | The big closing pad: long swell, the longest echo |
+| 81 | BRAAM | CIN | A stacked-saw hit with a fifth: the blockbuster horn, a falling pitch |
+| 82 | TRAILER | CIN | A big slow brass chord with drive and a wide chorus |
+| 83 | STING | CIN | A short stab an octave up for a cut |
+| 84 | DEEPHIT | CIN | A low square that drops in pitch, with fold-back distortion |
+| 85 | SUBDROP | CIN | A pure sub that falls a long way |
+| 86 | TENSION | CIN | A slow rise of wide saws with noise, a phaser and a rhythmic gate |
+| 87 | MONOLITH | CIN | A huge dark sub drone with a hint of drive and fold |
+| 88 | STRATOS | CIN | PWM squares with a chorus: a high-altitude string pad |
+| 89 | GHOSTS | CIN | Wide squares with PWM, a phaser, noise and drifting pitch |
+| 90 | WINDS | CIN | Mostly noise, a lot of motion and a phaser |
+| 91 | OBLIVION | CIN | The big one: PWM, chorus, flanger, shimmer, a long echo |
+| 92 | DRONE | FX | Dark, deep sub, long release, reverb held back |
+| 93 | SHIMMER | FX | Triangles an octave apart, slow swell, large reverb |
+| 94 | RISER | FX | A held key opens slowly over several seconds |
+| 95 | IMPACT | FX | A low square with a hard start and a long tail |
+| 96 | ZAP | FX | A pitch that falls fast: poly-mod |
+| 97 to 112 | USER 01 to 16 | USR | A plain pad to build on. Edit it, then hold SELECT 1 to 3 s to save it in that slot |
 
-**Bank 7 is written from what the styles are made of, not from recordings of any synth, and it has not been heard on the synth yet: judge by ear.** The supersaw presets all set a voice limit (`PRESET_EX[]` next to `PRESET_FX[]`: custom envelope, voice limit), because a supersaw takes three and a half times the oscillators of any other shape: at four voices it takes about what eight voices of saw do. The acid presets are mono with a custom envelope. **What makes acid is RESONANCE**, which is a knob on the synth and not part of a preset: turn it up to about 70 % and move CUTOFF while you play a sequence with slides (overlap the notes: a note that starts while another is held slides to it without a new attack, and GLIDE sets how long). The velocity opens the filter too, so a hard note is an accent. The presets only set how far the filter envelope opens (`bright`, filter amount and decay). Measured on the synth with eight notes held on each preset of bank 7, the audio interrupt uses 50 to 65 % on the supersaw presets (at most SUPERPAD, 65 %; SUPR MON, mono, 28 %) and 22 to 25 % on the acid ones, with no voice shed.
+**The dance bank (bank 4) is written from what the styles are made of, not from recordings of any synth, and it has not been heard on the synth yet: judge by ear.** The supersaw presets all set a voice limit (`PRESET_EX[]` next to `PRESET_FX[]`: custom envelope, voice limit), because a supersaw takes three and a half times the oscillators of any other shape: at four voices it takes about what eight voices of saw do. The acid presets are mono with a custom envelope. **What makes acid is RESONANCE**, which is a knob on the synth and not part of a preset: turn it up to about 70 % and move CUTOFF while you play a sequence with slides (overlap the notes: a note that starts while another is held slides to it without a new attack, and GLIDE sets how long). The velocity opens the filter too, so a hard note is an accent. The presets only set how far the filter envelope opens (`bright`, filter amount and decay). Measured on the synth with eight notes held on each preset of the dance bank, the audio interrupt uses 50 to 65 % on the supersaw presets (at most SUPERPAD, 65 %; SUPR MON, mono, 28 %) and 22 to 25 % on the acid ones, with no voice shed.
 
-The first 32 were written from the traits above, bank 3 from a brief for warm, dreamy, soft tones (squares and triangles only, long releases, reverb 55 to 65, a little or no sub so chords stay clear, and the echo carrying the space), and banks 4 and 5 for cinematic and retro 80s sounds. None of them has been heard on the synth: judge them by ear. Change
+The first 32 (pads, strings, brass, keys, bass, leads and the effects) were written from the traits above, the dream presets from a brief for warm, dreamy, soft tones (squares and triangles only, long releases, reverb 55 to 65, a little or no sub so chords stay clear, and the echo carrying the space), and the cinematic and retro 80s presets for those styles. Some moved to another bank when the presets were put in themes. None of them has been heard on the synth: judge them by ear. Change
 them in `PRESET[]` at the top of `main.c`; each row lists wave, detune, sub, envelope, time,
 filter envelope amount, filter decay, poly-mod, interval, motion, reverb, drive, destroy, delay, delay time and delay feedback.
-The effect fields (`PRESET_FX[]`, below it) are listed by preset number: chorus, shimmer, tape wobble and so on. Presets that
+The effect fields (`PRESET_FX[]`, below it) are listed by slot: chorus, shimmer, tape wobble and so on. Presets that
 are not named there have none.
+
+`PRESET[]`, `PRESET_FX[]` and `PRESET_EX[]` are in slot order, the order in which the presets were written. A preset's **slot** is the number it had before the presets were put in themes. `ORDER[]` in `main.c` is the order you play them in: entry n is the slot of preset n. The slot decides where a preset's saved tweaks live in the EEPROM, so moving a preset in `ORDER[]` never moves anything you saved. The editor's `data.js` is generated from `ORDER[]`.
 
 Some of the older presets got effects in this version where the effect is the character: TAPE PAD, TAPE SEA, JUNOKEYS and STRINGS
 (chorus), SHIMMER, NEBULA, MOONLIT and MIRAGE (shimmer), the leads (glide and PWM), DRONE and DRIFT (drift and tape wobble) and a few more.
@@ -255,7 +257,7 @@ The setup record is saved when the menu closes and when you leave the SEQ page, 
 
 **The 16 USER presets** start as a plain square pad. Switch to one, shape it with the buttons and the menu, then hold SELECT 1 to 3 s: it is saved in that slot and survives power-off. Holding SELECT over 3 s puts the slot back to the plain pad.
 
-Saved tweaks of presets 97 to 112 are stored after the setup record, so that nothing that was saved before moved. Saved tweaks are stored as `CN07` records (40 bytes of patch, which fills the 48 bytes of a slot together with the 8 of the header: the next field needs a bigger slot). `CN06` (39 bytes, before the voice limit) and `CN05` (34 bytes, before the ADSR fields) are still read; they come back with the envelope of their shape and all eight voices. Records older than that are ignored.
+Saved tweaks are stored by slot (see Presets), so changing the order of the presets moves nothing that is saved. The slots of the supersaw and acid presets and the setup record sit after the first 96, so that nothing that was saved before they existed moved. Saved tweaks are stored as `CN07` records (40 bytes of patch, which fills the 48 bytes of a slot together with the 8 of the header: the next field needs a bigger slot). `CN06` (39 bytes, before the voice limit) and `CN05` (34 bytes, before the ADSR fields) are still read; they come back with the envelope of their shape and all eight voices. Records older than that are ignored.
 
 ## Sequencer
 
@@ -375,7 +377,7 @@ Checked in the host build and the ARM simulator, and the dump, program change an
 
 ## Limits
 
-Measured on the synth with eight notes held on each of the first 96 presets (bank 7 limits its voices and was not part of that run), the audio interrupt uses
+Measured on the synth with eight notes held on each of the 96 presets that were there then (the 80 factory presets and the 16 USER slots; the dance bank limits its voices and was not part of that run), the audio interrupt uses
 a median of 69 % of its time and at most 92 % (OBLIVION); no block took longer than its time. The
 flash is on 8 wait states, so the voice loop, the effects chain and the reverb are copied to RAM
 at start-up and run from there. If a block takes more than 92 % of its time, one voice is

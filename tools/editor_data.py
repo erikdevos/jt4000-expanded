@@ -119,19 +119,38 @@ def main() -> None:
                 return name
         return last_fam.group(1)
 
-    # The table holds the 80 presets of banks 1 to 5, then the 16 of bank 7; between them sit the 16 USER slots
-    # (numbers 81 to 96) that are not in the table, so a table entry from 80 on is preset number + 16.
-    def number(i: int) -> int:
-        return i if i < 80 else i + 16
+    # ORDER[] in main.c puts the presets in themes: entry n is the slot of preset n (0-based). A slot is the place of the
+    # sound in PRESET[] (the table index, +16 from slot 96 on because the 16 USER slots 80 to 95 are not in the table).
+    order_src = re.sub(
+        r"/\*.*?\*/",
+        "",
+        block(src, "static const uint8_t ORDER[PRESETS]", "\n};"),
+        flags=re.DOTALL,
+    )
+    order = [int(v) for v in re.findall(r"(\d+),", order_src)]
+    if sorted(order) != list(range(112)):
+        fail("firmware/main.c: ORDER[] is not a permutation of 0 to 111")
 
+    def slot_table_index(slot: int) -> int:
+        return slot if slot < 80 else slot - 16
+
+    init_patch = core_values(init_row.group(1)) + [0] * (
+        len(fx) + len(envf) + len(poly)
+    )
+    if len(rows) != 96:
+        fail(f"expected 96 factory presets, parsed {len(rows)}")
     presets = []
-    for i, (name, body, bright) in enumerate(rows):
-        patch = (
-            core_values(body)
-            + [fxs.get(i, {}).get(f, 0) for f in fx]
-            + [exs.get(i, {}).get(f, 0) for f in envf + poly]
-        )
-        n0 = number(i)
+    for n0, slot in enumerate(order):
+        if 80 <= slot <= 95:
+            name, patch, bright = f"USER {slot - 79:02d}", init_patch, 0
+        else:
+            i = slot_table_index(slot)
+            name, body, bright = rows[i]
+            patch = (
+                core_values(body)
+                + [fxs.get(i, {}).get(f, 0) for f in fx]
+                + [exs.get(i, {}).get(f, 0) for f in envf + poly]
+            )
         presets.append(
             {
                 "n": n0 + 1,
@@ -142,26 +161,6 @@ def main() -> None:
                 "patch": patch,
             }
         )
-    if len(presets) != 96:
-        fail(f"expected 96 factory presets, parsed {len(presets)}")
-    init_patch = core_values(init_row.group(1)) + [0] * (
-        len(fx) + len(envf) + len(poly)
-    )
-    users = []
-    for i in range(80, 96):
-        users.append(
-            {
-                "n": i + 1,
-                "name": f"USER {i - 79:02d}",
-                "family": "USR",
-                "bank": 6,
-                "bright": 0,
-                "patch": init_patch,
-            }
-        )
-    presets = presets[:80] + users + presets[80:]  # in order of preset number
-    if [p["n"] for p in presets] != list(range(1, 113)):
-        fail("the presets are not numbered 1 to 112")
 
     envs = []
     env_src = block(src, "} ENV[ENVS]", "};")

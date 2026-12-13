@@ -194,6 +194,7 @@ same code was never flashed).
 - Saving across power-off: `jt_store_*` in `jt4000.h`. Never write the EEPROM with `jt_i2c_write`
   directly: the stock presets and the bootloader's update flag live in it. The firmware's record tags
   (`CN07`, `CS01`) are from its first name, Cinema; keep them, or every saved tweak is lost.
+  Saved tweaks are stored by slot, not by preset number: `ORDER[]` in `firmware/main.c` maps the number you play to the slot. Reorder presets only through `ORDER[]`; never renumber `PRESET[]`, `PRESET_FX[]` or `PRESET_EX[]`, or saved tweaks land on other sounds.
 - `docs/HARDWARE.md`: read before adding a driver for anything the core does not cover yet.
 - `docs/JT-4000M.md`: what is known and unknown about the JT-4000M.
 - The editor is also used on phones and tablets: its CSS has three layouts (see `docs/MOBILE.md`). After a layout change look at 1440 × 900, 768 × 1024, 844 × 390 and 375 × 812.

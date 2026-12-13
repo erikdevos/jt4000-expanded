@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ctypes
 import itertools
+import json
 import sys
 import time
 from pathlib import Path
@@ -118,20 +119,42 @@ def main() -> None:
     run(400)
     check(dumps()[-1][3] == 59, "program change 59 loads preset 60")
 
-    dll.jt_host_midi(0xC0, 96, 0)
+    # The editor's data.js is generated from the same ORDER[] and tables: every preset the firmware loads must
+    # match the editor's copy of it, so that the two cannot drift apart.
+    data_js = Path(__file__).resolve().parent.parent / "editor/data.js"
+    if data_js.exists():
+        text = data_js.read_text()
+        presets = json.loads(text[text.index("{") : text.rindex("}") + 1])["presets"]
+        wrong = []
+        for i, pr in enumerate(presets):
+            dll.jt_host_midi(0xC0, i, 0)
+            run(120)
+            d = dumps()[-1]
+            if d[3] != i or list(d[4 : 4 + len(pr["patch"])]) != pr["patch"]:
+                wrong.append(pr["name"])
+        check(
+            not wrong,
+            f"all {len(presets)} presets load as the editor's data.js says (wrong: {wrong[:5]})",
+        )
+    else:
+        print(
+            "skip  editor/data.js not generated: run `just editor` or `uv run tools/editor_data.py`"
+        )
+
+    dll.jt_host_midi(0xC0, 48, 0)
     run(400)
     d = dumps()[-1]
-    check(d[3] == 96, "program change 96 loads preset 97, the first of bank 7")
+    check(d[3] == 48, "program change 48 loads preset 49, the first of bank 4 (dance)")
     check(
         d[4] == 10 and d[4 + 34 : 4 + 40] == bytes([1, 6, 70, 80, 50, 4]),
-        "preset 97 is a supersaw with a custom envelope and four voices",
+        "preset 49 is a supersaw with a custom envelope and four voices",
     )
-    dll.jt_host_midi(0xC0, 104, 0)
+    dll.jt_host_midi(0xC0, 56, 0)
     run(400)
     d = dumps()[-1]
     check(
-        d[3] == 104 and d[4 + 39] == 1,
-        "preset 105 is an acid line with one voice (mono)",
+        d[3] == 56 and d[4 + 39] == 1,
+        "preset 57 is an acid line with one voice (mono)",
     )
     dll.jt_host_midi(0xC0, 111, 0)
     run(400)

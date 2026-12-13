@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import panel
 
 # warm pad, a bell-like patch, oblivion, a retro one, a supersaw (mono voice limit and custom ADSR) and an acid line
-PRESETS = (0, 30, 59, 70, 96, 104)
+PRESETS = (0, 30, 59, 70, 48, 56)
 
 JS = """
 const fs = require("fs");

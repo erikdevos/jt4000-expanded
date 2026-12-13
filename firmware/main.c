@@ -36,11 +36,11 @@
 #define ARP_OWNER 1100
 #define KEY_OWNER(k, j) (200 + (j) * 16 + (k))      /* up to four notes per key: a chord */
 #define REST_STEP (-128)
-/* Seven banks of 16, SETTINGS + a key picks within a bank. Banks 1 to 5 are factory presets, bank 6 is 16 empty USER
- * slots and bank 7 (supersaw and acid) is factory again. It sits after the USER bank so that nothing saved moves:
- * the USER slots keep their numbers (81 to 96) and so does the setup record. PRESET[] holds the 96 factory sounds in
- * order, and table_index() turns a preset number into its place in it. */
-#define FACTORY 96              /* entries of PRESET[]: the 80 of banks 1 to 5 and the 16 of bank 7 */
+/* Seven banks of 16, SETTINGS + a key picks within a bank: pads, strings and brass; keys, bass and leads; retro 80s;
+ * dance (supersaw and acid); dream; cinematic and effects; and the 16 USER slots. ORDER[] below puts the presets in
+ * that order. PRESET[] holds the 96 factory sounds in the order they were written (the slot order), and
+ * table_index() turns a preset number into its place in it. */
+#define FACTORY 96              /* entries of PRESET[]: the 96 factory sounds, in slot order */
 #define PRESETS 112
 #define LEGACY_PRESETS 96       /* the presets that the earlier firmware had; the setup record follows them */
 #define USER_FIRST 80
@@ -57,12 +57,42 @@
 #define SETUP_AT (LEGACY_PRESETS * SAVE_STRIDE)     /* one more record after the first 96 presets: scale, arp, tempo, sequence */
 #define SETUP_TAG JT_TAG('C', 'S', '0', '1')
 
-static inline int is_user(int preset) { return preset >= USER_FIRST && preset <= USER_LAST; }
-static inline int table_index(int preset) { return preset > USER_LAST ? preset - 16 : preset; }   /* not for USER slots */
+/* The order the presets are played in. A preset number is a position in ORDER[]; the entry is the preset's slot,
+ * the number it had before the presets were put in themes: the place of its sound in PRESET[] (through
+ * table_index) and of its saved tweaks in the EEPROM (through save_at). The slots never change, so reordering
+ * the presets moves nothing that is saved. Slots 80 to 95 are the USER slots. */
+static const uint8_t ORDER[PRESETS] = {
+    /* Pads, strings, brass */
+    0, 1, 2, 3, 4, 5, 6, 7,   /* WARM PAD, DAWN, DUSK, TAPE PAD, FIFTHS, NEBULA, STRINGS, MELLOFLT */
+    8, 9, 10, 11, 12, 13, 14, 15,   /* CELLOS, VIOLINS, PIZZ, BRASS, FANFARE, SWELLBRS, STABS, HORNS */
+    /* Keys, bass, leads */
+    16, 17, 19, 73, 72, 70, 18, 71,   /* GLASS, BELL, MARIMBA, VIBRAPH, E-PIANO, CLAV, JUNOKEYS, ORGAN */
+    20, 21, 22, 23, 24, 25, 26, 68,   /* SUB BASS, PLK BASS, OCTBASS, REESE, SAWLEAD, SQRLEAD, SOLO 5TH, SYNC LD */
+    /* Retro 80s */
+    64, 65, 66, 67, 37, 38, 42, 44,   /* PWM STR, SOLINA, 80S BRS, SYNTHPOP, CHOIR 80, MEMORY, DREAMKEY, SUNSET */
+    74, 75, 69, 45, 76, 77, 78, 79,   /* FLUTE 70, WHISTLE, PWM LEAD, NEON, SYNTHWAV, NEON BAS, ARPKEYS, GALAXY */
+    /* Dance: supersaw and acid */
+    96, 97, 98, 99, 100, 101, 102, 103,   /* SUPERSAW, TRNC LD, HOOVER, SUPERPAD, SUPR PLK, SUPERBAS, SUPR STB, SUPR MON */
+    104, 105, 106, 107, 108, 109, 110, 111,   /* ACID 303, ACID SQR, RAVE ACD, ACIDBASS, SQUELCH, ACID LD, ACID SEQ, ACID SUB */
+    /* Dream */
+    32, 34, 36, 33, 35, 41, 63, 60,   /* VELVET, AMBER, HAZE, TAPE SEA, MOONLIT, LULLABY, NOCTURNE, CHOIR AH */
+    54, 40, 46, 43, 55, 57, 39, 47,   /* WHISPER, MIRAGE, DRIFT, SLOWDIVE, ICE PAD, FROZEN, FADEOUT, AFTERGLO */
+    /* Cinematic and FX */
+    48, 49, 52, 50, 51, 53, 56, 62,   /* BRAAM, TRAILER, STING, DEEPHIT, SUBDROP, TENSION, MONOLITH, STRATOS */
+    58, 61, 59, 27, 31, 28, 29, 30,   /* GHOSTS, WINDS, OBLIVION, DRONE, SHIMMER, RISER, IMPACT, ZAP */
+    /* USER */
+    80, 81, 82, 83, 84, 85, 86, 87,   /* USER 01, USER 02, USER 03, USER 04, USER 05, USER 06, USER 07, USER 08 */
+    88, 89, 90, 91, 92, 93, 94, 95,   /* USER 09, USER 10, USER 11, USER 12, USER 13, USER 14, USER 15, USER 16 */
+};
 
-/* Where a preset's saved tweaks live in the EEPROM. Bank 7 has no room before the setup record, so it follows it. */
+static inline int slot_of(int preset) { return ORDER[preset]; }
+static inline int is_user(int preset) { return ORDER[preset] >= USER_FIRST && ORDER[preset] <= USER_LAST; }
+static inline int table_index(int preset) { int s = ORDER[preset]; return s > USER_LAST ? s - 16 : s; }   /* not for USER slots */
+
+/* Where a preset's saved tweaks live in the EEPROM, by slot. The slots from 96 on have no room before the setup record, so they follow it. */
 static inline uint16_t save_at(int preset) {
-    return (uint16_t)(preset < LEGACY_PRESETS ? preset * SAVE_STRIDE : SETUP_AT + (preset - LEGACY_PRESETS + 1) * SAVE_STRIDE);
+    int s = ORDER[preset];
+    return (uint16_t)(s < LEGACY_PRESETS ? s * SAVE_STRIDE : SETUP_AT + (s - LEGACY_PRESETS + 1) * SAVE_STRIDE);
 }
 
 /* The first three keep their numbers, so every saved patch sounds as it did. The rest are shapes from other synths:
@@ -364,10 +394,11 @@ static const ex_t PRESET_EX[FACTORY] = {
     [95] = {.ecustom = 1, .eatk = 10, .edec = 85, .esus = 92, .erel = 40, .voices = 1},    /* ACID SUB */
 };
 
+/* The family label of a preset number: the themes, bank by bank (see ORDER). */
 static const char *family(int preset) {
-    return preset < 6 ? "PAD" : preset < 11 ? "STR" : preset < 16 ? "BRS" : preset < 20 ? "KEY" :
-        preset < 24 ? "BAS" : preset < 27 ? "LED" : preset < 32 ? "FX " : preset < 48 ? "DRM" :
-        preset < 64 ? "CIN" : preset < 80 ? "RET" : preset < 96 ? "USR" : preset < 104 ? "SUP" : "ACD";
+    return preset < 6 ? "PAD" : preset < 11 ? "STR" : preset < 16 ? "BRS" : preset < 24 ? "KEY" :
+        preset < 28 ? "BAS" : preset < 32 ? "LED" : preset < 48 ? "RET" : preset < 56 ? "SUP" :
+        preset < 64 ? "ACD" : preset < 80 ? "DRM" : preset < 91 ? "CIN" : preset < 96 ? "FX " : "USR";
 }
 
 static const struct { const char *name; float attack, decay, sustain, release; } ENV[ENVS] = {
@@ -1796,7 +1827,7 @@ static void preset_name(int preset, char *out) {
     }
     out[i] = 0;
     if (is_user(preset)) {
-        int n = preset - USER_FIRST + 1;
+        int n = ORDER[preset] - USER_FIRST + 1;
         out[5] = (char)('0' + n / 10);
         out[6] = (char)('0' + n % 10);
     }
