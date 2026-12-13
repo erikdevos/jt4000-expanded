@@ -1,7 +1,7 @@
 {
   "name": "JT-4000 Expanded Editor",
   "short_name": "JT-4000 Editor",
-  "description": "Patch editor, step sequencer and simulator for the JT-4000 Expanded firmware.",
+  "description": "Patch editor, step sequencer and simulator for the JT-4000 Micro Expanded firmware.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

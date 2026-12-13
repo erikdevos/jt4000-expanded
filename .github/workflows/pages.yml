@@ -1,0 +1,51 @@
+# Publishes the JT-4000 Expanded Editor to GitHub Pages on every push to main:
+# https://erikdevos.github.io/jt4000-expanded/
+#
+# `just site` builds the editor as a static site in build/site: data.js is generated from the
+# firmware source and the simulator's WebAssembly is built with Emscripten, so neither has to be
+# committed. Needs Settings > Pages > Source: "GitHub Actions" (set once).
+name: Editor on GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0        # the editor's "what's new" list is read from git history
+
+      - uses: mymindstorm/setup-emsdk@v14
+      - uses: astral-sh/setup-uv@v5
+      - uses: extractions/setup-just@v2
+
+      - name: Build the editor as a site (wasm included)
+        run: just site
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

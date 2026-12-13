@@ -1,4 +1,4 @@
-# JT-4000 Expanded firmware. Usage:
+# JT-4000 Micro Expanded firmware. Usage:
 #   make                 build the firmware (firmware/)
 #   make APP=hello       build one of the small examples in core/examples
 #   make flash           build, package and flash (synth on USB; or hold OSC+SETTINGS at power-on)

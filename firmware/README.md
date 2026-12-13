@@ -1,6 +1,6 @@
-# JT-4000 Expanded firmware: a polyphonic performance synth with 112 presets
+# JT-4000 Micro Expanded firmware: a polyphonic performance synth with 112 presets
 
-JT-4000 Expanded is played like a piano. Eight voices, each two oscillators and a triangle sub,
+JT-4000 Micro Expanded is played like a piano. Eight voices, each two oscillators and a triangle sub,
 pass through a velocity-aware resonant low-pass filter, a set of effects and a dark, damped reverb.
 SELECT steps through 112 presets: 96 factory sounds in six banks and 16 USER slots in the sixth bank. Bank 7, supersaw and acid, comes after the USER bank so that nothing you saved moves. Every button has two layers: a tap switches something, and holding the
 button while turning SELECT sets how much. The output is mono.

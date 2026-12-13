@@ -1,4 +1,4 @@
-# Working on JT-4000 Expanded
+# Working on JT-4000 Micro Expanded
 
 The firmware (`firmware/`), its hardware layer (`core/`) and its browser editor (`editor/`) for the
 Behringer JT-4000 Micro synth (STM32G431, bare-metal C); the same image also runs on the

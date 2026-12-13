@@ -1,4 +1,4 @@
-# JT-4000 Expanded: the firmware, its browser editor and the tools around them.
+# JT-4000 Micro Expanded: the firmware, its browser editor and the tools around them.
 # Needs: arm-none-eabi-gcc, uv; emcc (Emscripten) for the editor's simulator; ffmpeg for videos.
 
 uv := "uv"

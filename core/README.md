@@ -1,4 +1,4 @@
-# Core: the hardware layer under JT-4000 Expanded
+# Core: the hardware layer under JT-4000 Micro Expanded
 
 The C layer between the JT-4000 Micro's hardware and the firmware in `../firmware`: display,
 lights, buttons, knobs, touch keyboard, 32 kHz audio, the analog filter, USB MIDI, storage that
